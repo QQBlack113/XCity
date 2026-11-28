@@ -1013,7 +1013,7 @@ namespace XCity
             if (turn == 2 || turn == 3) u = -u;
             if (turn == 1 || turn == 2) v = -v;
             center.y = WorldTerrain.GetSurface(x, z).Sample(u + 0.5f, v + 0.5f);
-            if (degree > 1 && seed % 5u == 0)
+            if (degree >= 1 && seed % 2u == 0) // About every other road tile gets a lamp.
             {
                 _props.SetFrame(center, (int)((seed >> 8) & 3u));
                 _glow.SetFrame(center, (int)((seed >> 8) & 3u));
