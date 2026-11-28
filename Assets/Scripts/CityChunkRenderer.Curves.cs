@@ -36,12 +36,40 @@ namespace XCity
                 for (int v = 0; v < divisions; v++)
                     AddTerrainQuad(mesh, surface, center.y, u / (float)divisions, v / (float)divisions,
                         (u + 1) / (float)divisions, (v + 1) / (float)divisions, RoadY, asphalt, false);
+                AddJunctionPaving(mesh, surface, center.y, x, z, cell);
                 return true;
             }
 
             AddSlopedGround(mesh, surface, _infoView ? GetInfoGroundColor(cell, x, z) : GetNaturalGroundColor(x, z));
             AddRoadRibbon(mesh, span, x, z, center, cell.RoadType, asphalt, scenery);
             return true;
+        }
+
+        private void AddJunctionPaving(MeshBuilder mesh, TerrainPatch surface, float level, int x, int z,
+            CityCell cell)
+        {
+            RoadConnections links = _city.Roads.GetConnections(x, z);
+            float lane = RoadHalfWidthRatio(cell.RoadType);
+            Color32 paving = _infoView ? GetInfoGroundColor(cell, x, z) : Paving;
+
+            for (int dx = -1; dx <= 1; dx += 2)
+            for (int dz = -1; dz <= 1; dz += 2)
+            {
+                bool alongX = (links & (dx < 0 ? RoadConnections.West : RoadConnections.East)) != 0;
+                bool alongZ = (links & (dz < 0 ? RoadConnections.South : RoadConnections.North)) != 0;
+                // Use the width of each incoming road so the sidewalk meets its edge at the seam.
+                float innerX = alongZ ? RoadHalfWidthRatio(_city.GetCell(x, z + dz).RoadType) : lane;
+                float innerZ = alongX ? RoadHalfWidthRatio(_city.GetCell(x + dx, z).RoadType) : lane;
+                Pave(innerX, innerZ, 0.5f, 0.5f);
+                if (!alongX) Pave(innerX, 0f, 0.5f, innerZ);
+                if (!alongZ) Pave(0f, innerZ, innerX, 0.5f);
+
+                void Pave(float x0, float z0, float x1, float z1) =>
+                    AddTerrainQuad(mesh, surface, level,
+                        0.5f + dx * (dx < 0 ? x1 : x0), 0.5f + dz * (dz < 0 ? z1 : z0),
+                        0.5f + dx * (dx < 0 ? x0 : x1), 0.5f + dz * (dz < 0 ? z0 : z1),
+                        CurbY, paving, false);
+            }
         }
 
         private void AddRoadRibbon(MeshBuilder mesh, RoadCurveCell span, int x, int z, Vector3 center,
@@ -54,13 +82,14 @@ namespace XCity
             float length = span.End - span.Start;
             int steps = span.RibbonSteps(joinStart || joinEnd);
             Span<RoadPoint> polygon = stackalloc RoadPoint[4];
+            Color32 paving = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
 
             for (int i = 0; i < steps; i++)
             {
                 float a = i / (float)steps, b = (i + 1) / (float)steps;
                 PaintStrip(polygon, a, b, -half, half, RoadY, asphalt);
-                PaintStrip(polygon, a, b, -outside, -half, CurbY - 0.012f, Paving);
-                PaintStrip(polygon, a, b, half, outside, CurbY - 0.012f, Paving);
+                PaintStrip(polygon, a, b, -outside, -half, CurbY, paving, leftMouth: -0.5f);
+                PaintStrip(polygon, a, b, half, outside, CurbY, paving, rightMouth: 0.5f);
 
                 if (_infoView) continue;
                 bool dash = span.DashAt(i, steps);
@@ -109,12 +138,13 @@ namespace XCity
 
             RoadPoint Sample(float t, float side) => span.Sample(t, side, joinStart, joinEnd);
 
-            void PaintStrip(Span<RoadPoint> quad, float from, float to, float left, float right, float lift, Color32 color)
+            void PaintStrip(Span<RoadPoint> quad, float from, float to, float left, float right, float lift, Color32 color,
+                float? leftMouth = null, float? rightMouth = null)
             {
-                quad[0] = Sample(from, left);
-                quad[1] = Sample(to, left);
-                quad[2] = Sample(to, right);
-                quad[3] = Sample(from, right);
+                quad[0] = span.Sample(from, left, joinStart, joinEnd, leftMouth, leftMouth);
+                quad[1] = span.Sample(to, left, joinStart, joinEnd, leftMouth, leftMouth);
+                quad[2] = span.Sample(to, right, joinStart, joinEnd, rightMouth, rightMouth);
+                quad[3] = span.Sample(from, right, joinStart, joinEnd, rightMouth, rightMouth);
                 EmitRibbonPolygon(mesh, quad, x, z, center, lift, color);
             }
 
