@@ -1,5 +1,18 @@
 # Bàn giao: dự án XCity (cập nhật 28/11/2026, 17:45 giờ VN)
 
+## Đội và luật làm việc (từ 28/11)
+| Ai | Vai |
+|---|---|
+| Claude (cloud) | Điều phối, thiết kế, viết prompt, xem lại, gộp nhánh, chạy test, **đẩy `main` khi Anh NiK duyệt**, theo dõi bản demo, mô phỏng/kinh tế |
+| Codex 1 (máy tính) | Tính năng nặng, nhánh `codex/<tên>` |
+| Codex 2 (máy tính, có Unity) | Kiểm thử trong Unity: lỗi Console/shader, chạy game, ảnh chụp, báo lỗi; sửa nhỏ ở `codex/fix-<tên>` |
+| Antigravity (máy tính) | Đồ họa, shader, giao diện, nội dung; nhánh `ag/<tên>` |
+
+1. Chỉ Claude đẩy `main`, và chỉ khi Anh NiK duyệt. Agent khác đẩy nhánh riêng rồi báo Anh NiK.
+2. Không hai agent sửa cùng file cùng lúc: prompt giao việc ghi rõ file được sửa / không được đụng.
+3. Nhánh tách từ `main` mới nhất; trước khi báo xong phải đạt `dotnet test` + CompileCheck.
+4. Mọi agent đọc file này trước khi bắt đầu.
+
 ## Trạng thái nóng (đọc trước)
 - `main` = `61e41de` (dốc 3 ô + công cụ địa hình, save 17). Demo mới nhất: `v0.1.0-demo.11`.
 - Nhánh `claude/trusting-einstein-1p5whu` hơn `main` 2 commit, CHƯA lên main: 4b `f232c4e` (đoạn đường cong, save 18) và 4c `dfae0a4` (công cụ ba chạm, nút Thẳng/Cong). 143 test đạt.
