@@ -1042,7 +1042,7 @@ namespace XCity
             CellType type = StrokeType;
             bool applied = IsTerraformAction(_activeTool)
                 ? _city.TryTerraform(GetStrokeCells(), SelectedTerrainTool)
-                : type == CellType.Road ? _city.TryBuildRoad(GetStrokeCells(), _activeRoadType)
+                : type == CellType.Road ? BuildRoadWithSlopeHint(() => _city.TryBuildRoad(GetStrokeCells(), _activeRoadType))
                 : _city.TryApplyBuild(GetStrokeCells(), type, _activeBuildingModel);
             if (!applied) return false;
             _cityDirty = true;
@@ -1256,7 +1256,7 @@ namespace XCity
                 _ => "Ô trống"
             };
             if (type == CellType.Residential && cell.Level > 0)
-                label += $" · Cấp {cell.Level} · {BuildingCatalog.Residents(cell)} dân · Hạnh phúc {_city.GetHappiness(point.x, point.y)}%" +
+                label += $" · Cấp {cell.Level} · {BuildingCatalog.Residents(cell)} dân · {UiText.Happiness} {_city.GetHappiness(point.x, point.y)}%" +
                     $" · Dịch vụ: {DescribeCoverage(_city.GetCoverage(point.x, point.y))}" +
                     (!_city.HasWater(point.x, point.y) ? " · Thiếu nước" : _city.HasDirtyWater(point.x, point.y) ? " · Thiếu nước sạch" : "") +
                     (_city.HasSewage(point.x, point.y) ? "" : " · Thiếu thoát nước") +

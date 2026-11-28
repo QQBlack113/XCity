@@ -386,6 +386,7 @@ namespace XCity
             _buildPicker.StopMovement();
             category.Content.anchoredPosition = Vector2.zero;
             UpdateBuildCategory(category);
+            HintOnBuildCategory(category);
         }
 
         private void CloseBuildPicker()
@@ -435,6 +436,7 @@ namespace XCity
             _activeBuildingModel = option.Model;
             if (option.Tool == BuildTool.Road) _activeRoadType = option.RoadType;
             SelectTool(option.Tool);
+            HintOnBuildCategory(category);
         }
 
         private void SetBuildBarOverlay(CityOverlayMode mode)
