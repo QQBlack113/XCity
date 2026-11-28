@@ -251,7 +251,7 @@ namespace XCity
                 }
             }
 
-            _targetCount = _candidates.Count < 2
+            _targetCount = _candidates.Count < 2 || developed == 0
                 ? 0
                 : Mathf.Clamp(developed * 2 + _candidates.Count / 4, 0, MaxCitizens);
         }

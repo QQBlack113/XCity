@@ -1,4 +1,10 @@
-# Giai đoạn 5: giao thông thật (bản thiết kế, chờ duyệt)
+# Giai đoạn 5: giao thông thật (bản thiết kế)
+
+## Quyết định của Anh NiK (28/11)
+- Kẹt xe phạt **cục bộ**: giảm hài lòng và giá đất ở ô cạnh đường kẹt.
+- Đi làm xa hoặc đường kẹt → **không lấp được việc** (thiếu người làm, ít thuế).
+- Xe buýt: **vé bù một phần phí** (~50–80%), lợi ích chính là giảm kẹt.
+- Xe trên màn hình chỉ xuất hiện khi có công trình (đã sửa trước 5a).
 
 ## Hiện trạng
 - Kẹt xe tính **cho cả mạng đường**: `traffic = min(người đi làm, việc làm) × 100 / sức chứa mạng` (`RefreshTraffic`). Một con số cho cả thành phố liền mạch → không có "điểm nghẽn", người chơi không có gì để sửa ngoài xây thêm đường bất kỳ đâu.

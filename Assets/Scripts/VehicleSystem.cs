@@ -389,9 +389,10 @@ namespace XCity
                 }
             }
 
-            _targetCount = _candidates.Count < 2
+            // Traffic comes from buildings: bare roads stay empty, and roads add cars only up to twice the buildings.
+            _targetCount = _candidates.Count < 2 || developed == 0
                 ? 0
-                : Mathf.Clamp(Mathf.Max(3, developed / 2 + _candidates.Count / 5), 0, MaxVehicles);
+                : Mathf.Clamp(Mathf.Min(developed * 2, developed / 2 + _candidates.Count / 5), 0, MaxVehicles);
         }
 
         private VehicleCategory DetectDistrict(int x, int z)
