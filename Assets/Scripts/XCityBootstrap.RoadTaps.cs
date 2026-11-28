@@ -22,8 +22,31 @@ namespace XCity
         private Text _curveToggleText;
         private Vector2Int? _curvePreviewEnd;
         private List<(int X, int Z)> _curvePreviewPath;
+        private readonly HashSet<(int X, int Z)> _avenueFootprint = new HashSet<(int X, int Z)>();
+        private int _avenuePreviewCount;
+        private bool _avenueBlocked;
 
         private bool UsingCurveRoadTool => _activeTool == BuildTool.Road && _curveRoads;
+        private bool UsingWideAvenueTool => _activeTool == BuildTool.Road && !_curveRoads && _activeRoadType == RoadType.Avenue;
+
+        private void RefreshAvenuePreview()
+        {
+            HideStreetPreview();
+            _strokeCost = 0;
+            _avenueBlocked = !_city.GetAvenueFootprint(GetStrokeCells(), _avenueFootprint);
+            foreach (var (x, z) in _avenueFootprint)
+            {
+                bool valid = _city.TryQuoteAvenueTile(x, z, out int cost);
+                _strokeCost += cost;
+                _avenueBlocked |= !valid;
+                var tile = new Vector2Int(x, z);
+                ShowStreetPreview(_avenuePreviewCount++, tile, valid ? _roadPreviewMat : _invalidPreviewMat, PreviewRise(tile));
+            }
+            _strokeOverBudget = _strokeCost > _city.Money;
+            if (_strokeOverBudget)
+                for (int i = 0; i < _avenuePreviewCount; i++)
+                    _roadMarkers[i].sharedMaterial = _invalidPreviewMat;
+        }
 
         private RoadSegment RoadCurve(Vector2Int start, Vector2Int end)
         {
@@ -180,7 +203,7 @@ namespace XCity
             AddStrokeSample(corner);
             AddStrokeSample(cell);
             // Keep going from the end point unless money ran out (an all-existing path builds nothing).
-            if (ApplyBuildStroke() || !_strokeOverBudget) SetRoadAnchor(cell);
+            if (ApplyBuildStroke() || (!_strokeOverBudget && (!UsingWideAvenueTool || !_avenueBlocked))) SetRoadAnchor(cell);
         }
 
         private void SetRoadAnchor(Vector2Int cell)

@@ -874,7 +874,8 @@ namespace XCity
                 AddStrokeCell(cursor);
             }
             _lastStrokeSample = destination;
-            if (_activeTool == BuildTool.Road && (_activeRoadType == RoadType.OneWay || (!wasOverBudget && _strokeOverBudget)))
+            if (_activeTool == BuildTool.Road &&
+                (UsingWideAvenueTool || _activeRoadType == RoadType.OneWay || (!wasOverBudget && _strokeOverBudget)))
                 RefreshStrokePreview();
             if (firstSample || changedSlope) RefreshHUD();
             else UpdateStrokeCost();
@@ -897,7 +898,9 @@ namespace XCity
 
         private void AddStrokeCell(Vector2Int cell)
         {
-            if (_activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay)
+            if (UsingWideAvenueTool && (_roadTrace.Count == 0 || _roadTrace[_roadTrace.Count - 1] != cell))
+                _roadTrace.Add(cell);
+            else if (_activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay)
             {
                 if (_roadTrace.Count == 0) _roadTrace.Add(cell);
                 else
@@ -915,6 +918,7 @@ namespace XCity
 
             int index = _stroke.Count;
             _stroke.Add(cell);
+            if (UsingWideAvenueTool) return;
             Material material = _activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay
                 ? _invalidPreviewMat : QuoteStrokeMarker(cell);
             ShowStreetPreview(index, cell, material, PreviewRise(cell));
@@ -957,6 +961,11 @@ namespace XCity
 
         private void RefreshStrokePreview()
         {
+            if (UsingWideAvenueTool)
+            {
+                RefreshAvenuePreview();
+                return;
+            }
             _strokeBudget = _city.Money;
             _strokeCost = 0;
             _strokeOverBudget = false;
@@ -1021,8 +1030,10 @@ namespace XCity
 
         private void HideStreetPreview()
         {
-            for (int i = 0; i < _stroke.Count; i++)
+            int count = Mathf.Min(_roadMarkers.Count, Mathf.Max(_stroke.Count, _avenuePreviewCount));
+            for (int i = 0; i < count; i++)
                 _roadMarkers[i].gameObject.SetActive(false);
+            _avenuePreviewCount = 0;
         }
 
         private void CreateStreetMarker()
@@ -1060,6 +1071,11 @@ namespace XCity
 
         private bool ApplyBuildStroke()
         {
+            if (UsingWideAvenueTool && _avenueBlocked)
+            {
+                ShowToast(UiText.WideAvenueBlocked, UiTheme.Danger, UiIcon.Warning);
+                return false;
+            }
             if (_activeTool == BuildTool.Road && _strokeOverBudget) return false;
             CellType type = StrokeType;
             bool applied = IsTerraformAction(_activeTool)
@@ -1075,7 +1091,8 @@ namespace XCity
 
         private IEnumerable<(int X, int Z)> GetStrokeCells()
         {
-            var path = _activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay ? _roadTrace : _stroke;
+            var path = _activeTool == BuildTool.Road && (_activeRoadType == RoadType.OneWay || UsingWideAvenueTool)
+                ? _roadTrace : _stroke;
             foreach (Vector2Int point in path)
                 yield return (point.x, point.y);
         }

@@ -98,6 +98,7 @@ namespace XCity
         public const string CurveTapEnd = "Chạm điểm cuối để xây đường cong";
         public const string CurveFailed = "Không xây được đường cong: vướng ô cấm, quá dài hoặc thiếu tiền";
         public const string CurveModeOn = "Cong";
+        public const string WideAvenueBlocked = "Đại lộ cần hai ô đất bằng cạnh nhau, không vướng công trình hoặc mép bản đồ.";
         public const string CurveModeOff = "Thẳng";
 
         // Top bar.

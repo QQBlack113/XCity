@@ -19,10 +19,142 @@ namespace XCity.Tests
             var city = new CitySimulation();
             int before = city.Money;
             Assert.True(city.TryBuildRoad(new[] { (x, z), (x + 1, z) }, type));
-            Assert.Equal(before - price * 2, city.Money);
-            Assert.Equal(capacity * 2, city.RoadCapacityAt(x, z));
+            int tiles = type == RoadType.Avenue ? 4 : 2;
+            Assert.Equal(before - price * tiles, city.Money);
+            Assert.Equal(capacity * tiles, city.RoadCapacityAt(x, z));
             city.Tick();
-            Assert.Equal(upkeep * 2, city.LastBudget.Roads);
+            Assert.Equal(upkeep * tiles, city.LastBudget.Roads);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void WideAvenue_BuildsBothRowsAtOnePriceAndUndo(bool alongZ)
+        {
+            var city = new CitySimulation();
+            var (x, z) = Inland();
+            // Building backwards still takes the positive perpendicular offset.
+            int dx = alongZ ? 0 : 1, dz = alongZ ? 1 : 0;
+            var path = Enumerable.Range(0, 3).Reverse().Select(i => (x + dx * i, z + dz * i)).ToArray();
+            int money = city.Money;
+            Assert.True(city.TryBuildRoad(path, RoadType.Avenue));
+            foreach (var (px, pz) in path)
+            {
+                Assert.Equal(RoadType.Avenue, city.GetCell(px, pz).RoadType);
+                Assert.Equal(RoadType.Avenue, city.GetCell(px + dz, pz + dx).RoadType);
+                Assert.Equal(alongZ ? RoadConnections.East : RoadConnections.North, city.AvenueSeam(px, pz));
+                Assert.Equal(alongZ ? RoadConnections.West : RoadConnections.South, city.AvenueSeam(px + dz, pz + dx));
+                Assert.Equal(RoadConnections.None, city.GetCell(px, pz).OneWayExit);
+            }
+            Assert.Equal(money - 6 * RoadCatalog.Cost(RoadType.Avenue), city.Money);
+            Assert.True(city.TryUndoBuild());
+            Assert.Empty(city.OccupiedIndices);
+            Assert.Equal(money, city.Money);
+            Assert.False(city.CanUndoBuild);
+        }
+
+        [Theory]
+        [InlineData(CellType.Residential)]
+        [InlineData(CellType.PowerPlant)]
+        public void WideAvenue_RejectsOccupiedCompanionWithoutChangingExistingRoad(CellType obstruction)
+        {
+            var city = new CitySimulation();
+            var (x, z) = Inland();
+            Assert.True(city.TrySetCell(x, z, CellType.Road));
+            Assert.True(city.TrySetCell(x + 1, z + 1, obstruction));
+            int money = city.Money;
+            Assert.False(city.TryBuildRoad(new[] { (x, z), (x + 1, z) }, RoadType.Avenue));
+            Assert.Equal(money, city.Money);
+            Assert.Equal(RoadType.Street, city.GetCell(x, z).RoadType);
+            Assert.Equal(CellType.Empty, city.GetCell(x + 1, z).Type);
+            Assert.Equal(CellType.Empty, city.GetCell(x, z + 1).Type);
+            Assert.Equal(obstruction, city.GetCell(x + 1, z + 1).Type);
+            Assert.True(city.TryUndoBuild());
+            Assert.Equal(CellType.Empty, city.GetCell(x + 1, z + 1).Type);
+        }
+
+        [Fact]
+        public void WideAvenue_RejectsWaterInCompanionRow()
+        {
+            var city = new CitySimulation();
+            var (x, z) = (from px in Enumerable.Range(0, CitySimulation.GridSize - 1)
+                          from pz in Enumerable.Range(0, CitySimulation.GridSize - 1)
+                          where WorldTerrain.IsLand(px, pz) && WorldTerrain.IsLand(px + 1, pz) &&
+                                !WorldTerrain.IsLand(px, pz + 1)
+                          select (px, pz)).First();
+            int money = city.Money;
+            Assert.False(city.TryBuildRoad(new[] { (x, z), (x + 1, z) }, RoadType.Avenue));
+            Assert.Equal(money, city.Money);
+            Assert.Empty(city.OccupiedIndices);
+            Assert.False(city.CanUndoBuild);
+        }
+
+        [Fact]
+        public void WideAvenue_RejectsSlopeInCompanionRow()
+        {
+            var city = new CitySimulation();
+            var (x, z) = Inland();
+            try
+            {
+                Assert.True(city.TryTerraform(new[] { (x, z + 2) }, TerrainTool.Raise));
+                Assert.False(WorldTerrain.IsSlope(x, z));
+                Assert.True(WorldTerrain.IsSlope(x, z + 1));
+                int money = city.Money;
+                Assert.False(city.TryBuildRoad(new[] { (x, z), (x + 1, z) }, RoadType.Avenue));
+                Assert.Equal(money, city.Money);
+                Assert.Empty(city.OccupiedIndices);
+            }
+            finally { WorldTerrain.Use(MapSpec.Classic); }
+        }
+
+        [Fact]
+        public void WideAvenue_FillsCornerAndRoundTripsWithOrdinaryRoadCells()
+        {
+            var city = new CitySimulation();
+            var (x, z) = Inland();
+            int money = city.Money;
+            // Both legs head away from the positive-offset corner tile.
+            Assert.True(city.TryBuildRoad(new[] { (x - 1, z), (x, z), (x, z - 1) }, RoadType.Avenue));
+            Assert.Equal(money - 8 * RoadCatalog.Cost(RoadType.Avenue), city.Money);
+            var options = new JsonSerializerOptions { IncludeFields = true };
+            var snapshot = JsonSerializer.Deserialize<CitySnapshot>(JsonSerializer.Serialize(city.CreateSnapshot(), options), options);
+            Assert.Equal(CitySimulation.CurrentSchemaVersion, snapshot.schemaVersion);
+            Assert.True(CitySimulation.TryRestore(snapshot, out var restored));
+            Assert.Equal(city.Money, restored.Money);
+            Assert.Equal(city.OccupiedIndices.OrderBy(i => i), restored.OccupiedIndices.OrderBy(i => i));
+            for (int dx = 0; dx <= 1; dx++)
+            for (int dz = 0; dz <= 1; dz++)
+            {
+                CityCell cell = restored.GetCell(x + dx, z + dz);
+                Assert.Equal(CellType.Road, cell.Type);
+                Assert.Equal(RoadType.Avenue, cell.RoadType);
+                Assert.Equal(RoadConnections.None, cell.OneWayExit);
+            }
+        }
+
+        [Fact]
+        public void WideAvenue_BulldozingOneTileLeavesTheOtherAsSingleAvenue()
+        {
+            var city = new CitySimulation();
+            var (x, z) = Inland();
+            Assert.True(city.TryBuildRoad(new[] { (x, z), (x + 1, z), (x + 2, z) }, RoadType.Avenue));
+            Assert.True(city.TrySetCell(x, z + 1, CellType.Empty));
+            Assert.Equal(CellType.Empty, city.GetCell(x, z + 1).Type);
+            Assert.Equal(RoadType.Avenue, city.GetCell(x, z).RoadType);
+            Assert.Equal(RoadConnections.None, city.AvenueSeam(x, z));
+            Assert.True(city.TryUndoBuild());
+            Assert.Equal(RoadConnections.North, city.AvenueSeam(x, z));
+        }
+
+        [Fact]
+        public void CurvedAvenue_KeepsSingleTileFootprint()
+        {
+            var city = new CitySimulation();
+            var (x, z) = Inland();
+            var segment = new RoadSegment(x + .5f, z + .5f, x + 1.5f, z + .5f, x + 2.5f, z + 2.5f, RoadType.Avenue);
+            var expected = CitySimulation.RasterizeSegment(segment).Select(p => CitySimulation.CellIndex(p.X, p.Z)).Distinct().OrderBy(i => i);
+            Assert.True(city.TryBuildSegment(segment, out _));
+            Assert.Equal(expected, city.OccupiedIndices.OrderBy(i => i));
         }
 
         [Fact]
