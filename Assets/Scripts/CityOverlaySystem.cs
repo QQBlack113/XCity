@@ -17,7 +17,8 @@ namespace XCity
         Garbage,
         Water,
         // Always on, separate instance: tints dirty river and lake water. Not in the overlay cycle.
-        PollutedWater
+        PollutedWater,
+        Traffic
     }
 
     internal sealed class CityOverlaySystem : IDisposable
@@ -65,8 +66,8 @@ namespace XCity
             if (Mode == mode) return;
             Mode = mode;
             _dirty = true;
-            // Happiness tints the chunk ground itself (it reaches the far view), so it needs no overlay quads.
-            _go.SetActive(mode != CityOverlayMode.None && mode != CityOverlayMode.Happiness);
+            // These views tint the existing chunk geometry, including in the far view.
+            _go.SetActive(mode != CityOverlayMode.None && mode != CityOverlayMode.Happiness && mode != CityOverlayMode.Traffic);
             if (mode == CityOverlayMode.None)
                 _mesh.Clear();
         }
@@ -83,6 +84,7 @@ namespace XCity
                 CityOverlayMode.Happiness => CityOverlayMode.LandValue,
                 CityOverlayMode.LandValue => CityOverlayMode.Garbage,
                 CityOverlayMode.Garbage => CityOverlayMode.Water,
+            CityOverlayMode.Water => CityOverlayMode.Traffic,
                 _ => CityOverlayMode.None
             };
             SetMode(next);
@@ -98,6 +100,7 @@ namespace XCity
             CityOverlayMode.LandValue => UiText.LandValue,
             CityOverlayMode.Garbage => UiText.Garbage,
             CityOverlayMode.Water => UiText.WaterSupply,
+            CityOverlayMode.Traffic => UiText.Traffic,
             _ => "Tắt"
         };
 
@@ -110,7 +113,7 @@ namespace XCity
 
         public void Update()
         {
-            if (Mode == CityOverlayMode.None || Mode == CityOverlayMode.Happiness) return;
+            if (Mode == CityOverlayMode.None || Mode == CityOverlayMode.Happiness || Mode == CityOverlayMode.Traffic) return;
             // Pollution only moves when something is built or removed (CellChanged), not every tick.
             if (Mode != CityOverlayMode.PollutedWater && _lastTick != _city.TickCount)
             {

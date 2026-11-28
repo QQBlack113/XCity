@@ -65,6 +65,8 @@ namespace XCity
         private readonly Texture2D _shoreTexture;
 
         private bool _infoView;
+        private bool _trafficView;
+        private int _lastTrafficVersion = -1;
         private long _lastInfoTick = -1;
         private Vector3 _eye;
 
@@ -87,13 +89,18 @@ namespace XCity
 
         public void SetCameraPosition(Vector3 eye) => _eye = eye;
 
-        public void SetInfoView(bool enabled)
+        public void SetMapOverlay(CityOverlayMode mode)
         {
-            if (_infoView == enabled) return;
-            _infoView = enabled;
+            bool happiness = mode == CityOverlayMode.Happiness;
+            bool traffic = mode == CityOverlayMode.Traffic;
+            if (_infoView == happiness && _trafficView == traffic) return;
+            bool trafficTransition = _trafficView || traffic;
+            _infoView = happiness;
+            _trafficView = traffic;
             _lastInfoTick = _city.TickCount;
+            _lastTrafficVersion = _city.TrafficVersion;
             MarkAllActiveInfoDirty();
-            RebuildDirtyChunks(int.MaxValue);
+            if (!trafficTransition) RebuildDirtyChunks(int.MaxValue);
         }
 
         public void SetDetail(int x, int z, ChunkDetail detail)
@@ -206,9 +213,11 @@ namespace XCity
 
         public void RebuildDirtyChunks(int budget)
         {
-            if (_infoView && _city.TickCount != _lastInfoTick)
+            if ((_infoView && _city.TickCount != _lastInfoTick) ||
+                ((_infoView || _trafficView) && _city.TrafficVersion != _lastTrafficVersion))
             {
                 _lastInfoTick = _city.TickCount;
+                _lastTrafficVersion = _city.TrafficVersion;
                 MarkAllActiveInfoDirty();
             }
 
@@ -386,7 +395,7 @@ namespace XCity
                     if (_city.TryGetBridgeProfile(x, z, out BridgeProfile bridge))
                     {
                         FlushSpan();
-                        Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+                        Color32 roadColor = GetRoadColor(x, z);
                         int turn = bridge.Axis == CitySimulation.BridgeAlongX ? 1 : 0;
                         _farSurface.SetFrame(new Vector3(x0 + half, 0f, z0 + half), turn);
                         float spanLane = RoadHalfWidth(cell.RoadType);
@@ -413,7 +422,7 @@ namespace XCity
                         float roadHalfWidth = RoadHalfWidth(cell.RoadType);
                         Color32 groundUnderRoad = _infoView ? GetInfoGroundColor(cell, x, z) : Paving;
                         _farSurface.AddFlatQuad(x0, z0, x1, z1, elevation + 0.007f, groundUnderRoad);
-                        Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+                        Color32 roadColor = GetRoadColor(x, z);
                         float centerX = x0 + half;
                         float centerZ = z0 + half;
                         RoadConnections links = _city.Roads.GetConnections(x, z);
@@ -497,7 +506,7 @@ namespace XCity
             float edge = half * 0.94f;
             var concrete = new Color32(147, 153, 150, 255);
             var steel = new Color32(77, 94, 97, 255);
-            Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+            Color32 roadColor = GetRoadColor(x, z);
             Color32 walkwayColor = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
 
             // Keep the rendered road and its traffic on the same piecewise-linear grade.
@@ -790,7 +799,7 @@ namespace XCity
             CityCell cell = _city.GetCell(x, z);
             float level = surface.Sample(0.5f, 0.5f);
             RoadConnections links = _city.Roads.GetConnections(x, z);
-            Color32 road = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+            Color32 road = GetRoadColor(x, z);
             Color32 verge = _infoView ? GetInfoGroundColor(cell, x, z) : GetNaturalGroundColor(x, z);
             for (int ix = 0; ix < 4; ix++)
             for (int iz = 0; iz < 4; iz++)
@@ -916,7 +925,7 @@ namespace XCity
             float half = _cellSize * 0.5f;
             float lane = RoadHalfWidth(_city.GetCell(x, z).RoadType);
             Color32 sidewalk = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
-            Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+            Color32 roadColor = GetRoadColor(x, z);
             Rect(_surface, -half, -half, half, half, RoadY - 0.012f, sidewalk);
             Rect(_surface, -lane, -lane, lane, lane, RoadY, roadColor);
             for (int turn = 0; turn < Directions.Length; turn++)
@@ -938,7 +947,7 @@ namespace XCity
                 if ((links & direction) != 0) degree++;
 
             Color32 sidewalk = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
-            Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+            Color32 roadColor = GetRoadColor(x, z);
 
             Rect(_surface, -lane, -lane, lane, lane, RoadY, roadColor);
             for (int turn = 0; turn < Directions.Length; turn++)
@@ -1282,8 +1291,14 @@ namespace XCity
             return ApplyCoverageTint(baseGrey, _city.GetCoverage(x, z), 0.50f);
         }
 
-        private Color32 GetInfoRoadColor(int x, int z) =>
-            ApplyCoverageTint(NeutralRoad, _city.GetCoverage(x, z), 0.25f);
+        private Color32 GetRoadColor(int x, int z)
+        {
+            if (!_trafficView)
+                return _infoView ? ApplyCoverageTint(NeutralRoad, _city.GetCoverage(x, z), 0.25f) : Asphalt;
+            int load = _city.GetTrafficLoad(x, z);
+            return load > CitySimulation.JammedRoadLoad ? HappinessRed :
+                load >= CitySimulation.BusyRoadLoad ? HappinessYellow : HappinessGreen;
+        }
 
         private Color32 GetHappinessColor(int x, int z)
         {

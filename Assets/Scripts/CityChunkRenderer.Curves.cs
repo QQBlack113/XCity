@@ -26,7 +26,7 @@ namespace XCity
             bool junction = _curves.IsJunction(x, z);
             if (!_curves.TryGet(x, z, out RoadCurveCell span) && !junction) return false;
 
-            Color32 asphalt = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+            Color32 asphalt = GetRoadColor(x, z);
             if (junction)
             {
                 // A single full-square patch on flat land. On slopes the same patch is

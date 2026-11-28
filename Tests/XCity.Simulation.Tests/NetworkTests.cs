@@ -7,14 +7,14 @@ namespace XCity.Tests
 {
     public class NetworkTests
     {
-        private static readonly CityCell Road = new CityCell { Type = CellType.Road };
-        private static readonly CityCell Plant = new CityCell { Type = CellType.PowerPlant, Level = 1, Height = CitySimulation.PowerPlantHeight };
-        private static CityCell Apartment(int level) => new CityCell { Type = CellType.Residential, Model = BuildingModel.Apartment, Level = level, Height = 5f };
-        private static CityCell Factory() => new CityCell { Type = CellType.Industrial, Model = BuildingModel.Factory, Level = 1, Height = 3.8f };
+        internal static readonly CityCell Road = new CityCell { Type = CellType.Road };
+        internal static readonly CityCell Plant = new CityCell { Type = CellType.PowerPlant, Level = 1, Height = CitySimulation.PowerPlantHeight };
+        internal static CityCell Apartment(int level) => new CityCell { Type = CellType.Residential, Model = BuildingModel.Apartment, Level = level, Height = 5f };
+        internal static CityCell Factory() => new CityCell { Type = CellType.Industrial, Model = BuildingModel.Factory, Level = 1, Height = 3.8f };
         private static CityCell Service(BuildingModel model) =>
             new CityCell { Type = BuildingCatalog.Get(model).Type, Model = model, Level = 1, Height = BuildingCatalog.Get(model).Height };
 
-        private static (int X, int Z) FindLand(int minX, int width, int depth)
+        internal static (int X, int Z) FindLand(int minX, int width, int depth)
         {
             for (int x = minX; x < CitySimulation.GridSize - width; x++)
             for (int z = CitySimulation.GridSize / 2 - 60; z < CitySimulation.GridSize - depth; z++)
@@ -29,7 +29,7 @@ namespace XCity.Tests
         }
 
         // Builds a city straight from developed cells, so tests do not depend on random growth.
-        private static CitySimulation City(Dictionary<(int X, int Z), CityCell> cells)
+        internal static CitySimulation City(Dictionary<(int X, int Z), CityCell> cells, bool deferTraffic = false)
         {
             var sorted = cells.Select(kv => (Index: CitySimulation.CellIndex(kv.Key.X, kv.Key.Z), Cell: kv.Value))
                 .OrderBy(e => e.Index).ToList();
@@ -41,7 +41,7 @@ namespace XCity.Tests
                 cellIndices = sorted.Select(e => e.Index).ToArray(),
                 cells = sorted.Select(e => e.Cell).ToArray()
             };
-            Assert.True(CitySimulation.TryRestore(snapshot, out var city));
+            Assert.True(CitySimulation.TryRestore(snapshot, out var city, deferTraffic));
             Assert.Equal(0, city.DroppedCellsOnLoad);
             return city;
         }
@@ -115,7 +115,7 @@ namespace XCity.Tests
         }
 
         [Fact]
-        public void Traffic_IsLightOnAWellConnectedStreet()
+        public void Traffic_LeavesUnusedRoadInTheSameNetworkClear()
         {
             var (x, z) = FindLand(CitySimulation.GridSize / 2 - 60, 3, 20);
             var cells = new Dictionary<(int, int), CityCell>();
@@ -123,9 +123,20 @@ namespace XCity.Tests
             cells[(x, z)] = Apartment(3);
             cells[(x, z + 1)] = Plant;
             cells[(x + 2, z)] = Factory();
+            cells[(x + 2, z + 1)] = Factory();
             var city = City(cells);
 
-            Assert.InRange(city.GetTrafficLoad(x + 1, z + 10), 1, 100);
+            int bottleneck = city.GetTrafficLoad(x + 1, z);
+            Assert.True(bottleneck > CitySimulation.JammedRoadLoad);
+            Assert.Equal(0, city.GetTrafficLoad(x + 1, z + 10));
+            Assert.Equal(0, city.GetTrafficLoad(x, z + 10));
+
+            Assert.True(city.TryBuildRoad(new[] { (x + 1, z) }, RoadType.Avenue));
+            while (!city.AdvanceTraffic()) { }
+            Assert.Equal(bottleneck / 2, city.GetTrafficLoad(x + 1, z));
+            Assert.True(city.TryUndoBuild());
+            while (!city.AdvanceTraffic()) { }
+            Assert.Equal(bottleneck, city.GetTrafficLoad(x + 1, z));
         }
     }
 }
