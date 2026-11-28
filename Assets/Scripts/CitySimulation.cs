@@ -330,7 +330,7 @@ namespace XCity
 
             if (consumes != usedPower || source != previousSource)
                 _powerDirty = true;
-            _trafficDirty = true;
+            InvalidateTraffic();
             if (_coverageChangedByGrowth ||
                 (previous.Model != current.Model &&
                  (ServiceCatalog.Get(previous.Model).Coverage != ServiceCoverage.None ||
@@ -524,9 +524,6 @@ namespace XCity
             return true;
         }
 
-        private int[] _tickWorkers = new int[1];
-        private int[] _tickJobs = new int[1];
-
         public void Tick()
         {
             if (IsBankrupt) return;
@@ -536,11 +533,6 @@ namespace XCity
             RefreshTraffic();
             RefreshGarbage();
             _garbageTickSnapshot = true;
-            int networks = _componentRoadCapacity.Count;
-            ClearCapacity(ref _tickWorkers, networks);
-            ClearCapacity(ref _tickJobs, networks);
-            int[] networkWorkers = _tickWorkers;
-            int[] networkJobs = _tickJobs;
             int population = 0;
             int netIncome = 0;
             var budget = new BudgetReport();
@@ -585,7 +577,6 @@ namespace XCity
                     }
                     int serviceJobs = OperatingJobs(x, z, cell);
                     jobs += serviceJobs;
-                    networkJobs[_cellComponent[index]] += serviceJobs;
                     continue;
                 }
 
@@ -623,13 +614,11 @@ namespace XCity
                 {
                     population += BuildingCatalog.Residents(cell);
                     happiness += (long)GetHappiness(x, z) * BuildingCatalog.Residents(cell);
-                    networkWorkers[_cellComponent[index]] += BuildingCatalog.Residents(cell) * WorkforcePercent / 100;
                 }
                 else if (status == ZoneStatus.Developed)
                 {
                     int cellJobs = ServiceCatalog.Jobs(cell);
                     jobs += cellJobs;
-                    networkJobs[_cellComponent[index]] += cellJobs;
                     if (cell.Type == CellType.Commercial) commercialJobs += cellJobs;
                 }
                 if (operating)
@@ -651,8 +640,6 @@ namespace XCity
             Population = population;
             PeakPopulation = Math.Max(PeakPopulation, Population);
             UpdateDemand(jobs, commercialJobs, happiness);
-            // This tick's commute staffs and loads the networks for the next one (roads cannot change mid-tick).
-            PublishTraffic(networkWorkers, networkJobs);
             budget.ResidentialTax = residentialBase * EffectiveTaxRate(TaxZone.Residential) / (2 * DefaultTaxRate);
             budget.CommercialTax = commercialBase * EffectiveTaxRate(TaxZone.Commercial) / (2 * DefaultTaxRate);
             budget.IndustrialTax = industrialBase * EffectiveTaxRate(TaxZone.Industrial) / (2 * DefaultTaxRate);
@@ -701,7 +688,7 @@ namespace XCity
             return snapshot;
         }
 
-        internal static bool TryRestore(CitySnapshot snapshot, out CitySimulation city)
+        internal static bool TryRestore(CitySnapshot snapshot, out CitySimulation city, bool deferTraffic = false)
         {
             city = null;
             if (snapshot == null || (snapshot.schemaVersion < 1 || snapshot.schemaVersion > CurrentSchemaVersion) || snapshot.tick < 0 ||
@@ -727,6 +714,7 @@ namespace XCity
                 WorldTerrain.Use(map);
                 var restored = new CitySimulation((uint)snapshot.randomState)
                 {
+                    DeferTraffic = deferTraffic,
                     Money = snapshot.money,
                     LastTaxIncome = snapshot.schemaVersion >= 3 ? snapshot.lastTaxIncome : 0,
                     LastNetIncome = snapshot.schemaVersion >= 3 ? snapshot.lastNetIncome : 0,
@@ -895,7 +883,7 @@ namespace XCity
                 if (sewage) _sewageCapacity[network]--;
             }
 
-            _trafficDirty = true;
+            InvalidateTraffic();
             _powerDirty = false;
         }
 

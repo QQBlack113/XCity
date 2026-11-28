@@ -44,16 +44,18 @@ namespace XCity
         private readonly Func<string, Type, object> _decode;
         private readonly Func<long, int> _day;
         private readonly Action<string> _warn;
+        private readonly bool _deferTraffic;
         private readonly SaveSlot[] _slots = new SaveSlot[SlotCount];
 
         public CitySave(string directory, Func<object, string> encode, Func<string, Type, object> decode,
-            Func<long, int> day, Action<string> warn)
+            Func<long, int> day, Action<string> warn, bool deferTraffic = false)
         {
             _directory = directory;
             _encode = encode;
             _decode = decode;
             _day = day;
             _warn = warn;
+            _deferTraffic = deferTraffic;
             for (int i = 0; i < SlotCount; i++)
                 _slots[i] = new SaveSlot(Path.Combine(directory, $"slot-{i + 1}.json"));
         }
@@ -196,7 +198,7 @@ namespace XCity
                 }
                 else snapshot = (CitySnapshot)_decode(json, typeof(CitySnapshot));
 
-                if (CitySimulation.TryRestore(snapshot, out var city))
+                if (CitySimulation.TryRestore(snapshot, out var city, _deferTraffic))
                 {
                     if (city.DroppedCellsOnLoad > 0)
                         _warn($"XCity save {Path.GetFileName(path)}: dropped {city.DroppedCellsOnLoad} cells that no longer fit the terrain.");

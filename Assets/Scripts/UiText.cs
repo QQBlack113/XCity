@@ -240,6 +240,11 @@ namespace XCity
         public const string Environment = "Môi trường";
         public const string WaterSupply = "Nước";
         public const string Happiness = "Hạnh phúc";
+        public const string Traffic = "Giao thông";
+        public const string TrafficJam = "Kẹt xe";
+        public static readonly string TrafficLegend =
+            $"Xanh: dưới {CitySimulation.BusyRoadLoad}%\nVàng: {CitySimulation.BusyRoadLoad}–{CitySimulation.JammedRoadLoad}%\nĐỏ: trên {CitySimulation.JammedRoadLoad}%";
+        public static string TrafficLoad(int percent) => $"Tải đường {percent}%";
         public const string WorldMap = "Toàn bản đồ";
         public const string Close = "Đóng";
         public const string Locked = "Khóa";

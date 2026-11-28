@@ -16,6 +16,7 @@
     <Compile Include="../../Assets/Scripts/RoadCurveGeometry.cs" Link="Simulation/RoadCurveGeometry.cs" />
     <Compile Include="../../Assets/Scripts/UiText.cs" Link="Simulation/UiText.cs" />
     <Compile Include="../../Assets/Scripts/CitySimulation.Economy.cs" Link="Simulation/CitySimulation.Economy.cs" />
+    <Compile Include="../../Assets/Scripts/CitySimulation.Traffic.cs" Link="Simulation/CitySimulation.Traffic.cs" />
     <Compile Include="../../Assets/Scripts/CitySimulation.Budget.cs" Link="Simulation/CitySimulation.Budget.cs" />
     <Compile Include="../../Assets/Scripts/CitySimulation.Waterfront.cs" Link="Simulation/CitySimulation.Waterfront.cs" />
     <Compile Include="../../Assets/Scripts/CitySimulation.Terraform.cs" Link="Simulation/CitySimulation.Terraform.cs" />

@@ -79,9 +79,6 @@ namespace XCity
         private readonly List<int> _componentRoadCapacity = new List<int>();
         private readonly Dictionary<int, int> _schoolStudents = new Dictionary<int, int>();
         private readonly List<(int Distance, int Index)> _schoolCandidates = new List<(int, int)>();
-        private int[] _componentEmployment = new int[1];
-        private int[] _componentTraffic = new int[1];
-        private bool _trafficDirty = true;
         public const int LoanAmount = 20000;
         public const int LoanRepaid = 24000;
         public const int LoanRepayment = 250;
@@ -89,8 +86,6 @@ namespace XCity
         private readonly ServiceCoverage[] _coverage = new ServiceCoverage[GridSize * GridSize];
         private bool _coverageDirty = true;
         private bool _coverageChangedByGrowth;
-        private int[] _trafficWorkers = new int[1];
-        private int[] _trafficJobs = new int[1];
 
         /// <summary>Demand for new homes, shops and industry, from -100 (oversupplied) to +100.</summary>
         public int ResidentialDemand { get; private set; }
@@ -146,7 +141,7 @@ namespace XCity
         private int CalculateHappiness(ServiceCoverage coverage, bool water, bool sewage, int traffic) =>
             TaxHappinessShift + BaseHappiness + HappinessPerService * ServiceCatalog.Count(coverage) -
             (water ? 0 : MissingUtilityPenalty) - (sewage ? 0 : MissingUtilityPenalty) -
-            (traffic > 100 ? CongestionPenalty : 0);
+            (traffic > JammedRoadLoad ? CongestionPenalty : 0);
 
         /// <summary>Students enrolled at the school on this cell (0 for other cells).</summary>
         public int GetSchoolStudents(int x, int z)
@@ -155,74 +150,11 @@ namespace XCity
             return IsInBounds(x, z) && _schoolStudents.TryGetValue(CellIndex(x, z), out int students) ? students : 0;
         }
 
-        /// <summary>
-        /// Commuters on this cell's road network as a percentage of what its roads carry; above 100 it is jammed.
-        /// Works for road cells and for buildings beside a road.
-        /// </summary>
-        public int GetTrafficLoad(int x, int z)
-        {
-            int network = NetworkAt(x, z);
-            return network == 0 ? 0 : _componentTraffic[network];
-        }
-
-        /// <summary>Share of jobs on this cell's road network that its own residents can fill, 0-100.</summary>
-        internal int EmploymentAt(int x, int z)
-        {
-            int network = NetworkAt(x, z);
-            return network == 0 ? 0 : _componentEmployment[network];
-        }
-
-        private int NetworkAt(int x, int z)
-        {
-            if (!IsInBounds(x, z)) return 0;
-            RefreshPower();
-            RefreshTraffic();
-            int index = CellIndex(x, z);
-            return _cells[x, z].Type == CellType.Road ? _roadComponent[index] : _cellComponent[index];
-        }
-
-        // Workers only reach jobs on their own road network, so each network is staffed and loaded on its own.
-        private void RefreshTraffic()
-        {
-            RefreshPower();
-            if (!_trafficDirty) return;
-            _trafficDirty = false;
-            int networks = _componentRoadCapacity.Count;
-            ClearCapacity(ref _trafficWorkers, networks);
-            ClearCapacity(ref _trafficJobs, networks);
-            int[] workers = _trafficWorkers;
-            int[] jobs = _trafficJobs;
-            foreach (int index in _orderedConsumers)
-            {
-                int network = _cellComponent[index];
-                if (network == 0) continue;
-                int x = index / GridSize, z = index % GridSize;
-                CityCell cell = _cells[x, z];
-                if (cell.Type == CellType.Residential) workers[network] += BuildingCatalog.Residents(cell) * WorkforcePercent / 100;
-                else if (_powered[index]) jobs[network] += ServiceCatalog.Jobs(cell);
-            }
-
-            PublishTraffic(workers, jobs);
-        }
-
         internal int RoadCapacityAt(int x, int z)
         {
             if (!IsInBounds(x, z)) return 0;
             RefreshPower();
             return _componentRoadCapacity[_roadComponent[CellIndex(x, z)]];
-        }
-
-        private void PublishTraffic(int[] workers, int[] jobs)
-        {
-            int networks = _componentRoadCapacity.Count;
-            _trafficDirty = false;
-            ClearCapacity(ref _componentEmployment, networks);
-            ClearCapacity(ref _componentTraffic, networks);
-            for (int n = 1; n < networks; n++)
-            {
-                _componentEmployment[n] = jobs[n] == 0 ? 100 : Math.Min(100, workers[n] * 100 / jobs[n]);
-                _componentTraffic[n] = Math.Min(workers[n], jobs[n]) * 100 / Math.Max(1, _componentRoadCapacity[n]);
-            }
         }
 
         // A home needs water, sewage and one service type in reach to reach level 2, and two services for level 3.
@@ -255,14 +187,12 @@ namespace XCity
                 int x = index / GridSize;
                 int z = index % GridSize;
                 CityCell cell = _cells[x, z];
-                int cellJobs = cell.Type != CellType.Residential && _powered[index] ? ServiceCatalog.Jobs(cell) : 0;
+                int cellJobs = OperatingJobs(x, z, cell);
                 jobs += cellJobs;
                 if (cell.Type == CellType.Commercial) commercialJobs += cellJobs;
                 if (cell.Type == CellType.Residential)
                 {
-                    int local = Math.Min(100, CalculateHappiness(_coverage[index], _watered[index], _sewered[index],
-                        _componentTraffic[_cellComponent[index]]) + ParkBonusAt(x, z) - GarbageHappinessPenalty(x, z) -
-                        (_watered[index] && _dirtyWater[index] ? DirtyWaterPenalty : 0));
+                    int local = GetHappiness(x, z);
                     happiness += (long)local * BuildingCatalog.Residents(cell);
                 }
             }
@@ -274,7 +204,7 @@ namespace XCity
             int population = Population;
             int workers = Workers;
             Jobs = jobs;
-            EmploymentPercent = jobs == 0 ? 100 : Math.Min(100, workers * 100 / jobs);
+            UpdateEmploymentPercent();
             AverageHappiness = population == 0 ? 0 : (int)(happinessByResident / population);
             int industrialJobs = jobs - commercialJobs;
             // Homes want jobs; workers want slightly more jobs than exist, split between shops and industry.

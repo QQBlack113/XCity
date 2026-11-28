@@ -164,6 +164,7 @@ namespace XCity.Tests
                 $"education {b.Education}, health {b.Health}, police {b.Police}, fire {b.Fire}, garbage {b.Garbage}, other {b.Other}, admin {b.Admin}, loan {b.Loan}; " +
                 $"lots left {plan.LotsLeft}");
             _output.WriteLine($"Site: ({plan.Origin.X}, {plan.Origin.Z}); builds: {string.Join(", ", plan.BuildLog)}");
+            _output.WriteLine($"Job occupancy: {city.EmploymentPercent}%");
         }
 
         private static string Turn(int? turn) => turn?.ToString() ?? "—";
