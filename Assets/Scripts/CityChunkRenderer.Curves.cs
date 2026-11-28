@@ -11,7 +11,8 @@ namespace XCity
         {
             foreach (var (x, z) in CitySimulation.RasterizeSegment(segment))
             {
-                MarkChunk(x, z, includeScenery: true);
+                if (segment.type == RoadType.Avenue) MarkRoadNeighborhood(x, z);
+                else MarkChunk(x, z, includeScenery: true);
                 // A junction can also change the end of an adjoining road slice.
                 if (_city.SegmentAt(x - 1, z) != 0) MarkChunk(x - 1, z, includeScenery: true);
                 if (_city.SegmentAt(x + 1, z) != 0) MarkChunk(x + 1, z, includeScenery: true);
