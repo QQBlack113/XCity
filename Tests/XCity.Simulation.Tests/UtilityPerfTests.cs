@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Reflection;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -61,13 +60,16 @@ namespace XCity.Tests
             states.Add(Fingerprint(city));
             city.Tick();
             states.Add(Fingerprint(city));
+            _output.WriteLine(string.Join(", ", states.ConvertAll(state => $"0x{state:X16}UL")));
             // Golden values captured on 6f1cdab before replacing the utility algorithms; re-captured for land
             // value tax, utility capacity 80 (2e), the garbage penalty (2d: no facilities here) and the
             // administration cost and the power plant rebalance (2e), and the late-game rebalance.
+            // 5a replaces whole-network load and employment in the fingerprint with commute assignments
+            // and per-road load. The two undo steps still reproduce the previous states exactly.
             Assert.Equal(new[]
             {
-                0x0E36D0C693D6E214UL, 0x34EF967DA5191FD9UL, 0xD8680A6F2A7ED3C8UL,
-                0x34EF967DA5191FD9UL, 0x0E36D0C693D6E214UL, 0xF72239686E9EE219UL
+                0x046FE99C18156E87UL, 0xD2807504C79FD760UL, 0x94D1C954DC1E6AA7UL,
+                0xD2807504C79FD760UL, 0x046FE99C18156E87UL, 0x4CD39F78E416DCC9UL
             }, states);
         }
 
@@ -88,15 +90,24 @@ namespace XCity.Tests
             Assert.Equal(218, route.Count);
 
             CitySimulation trafficCity = CreateLargeCity(out _);
-            var method = typeof(CitySimulation).GetMethod("RefreshTraffic", BindingFlags.Instance | BindingFlags.NonPublic);
-            var refreshTraffic = (Action)method.CreateDelegate(typeof(Action), trafficCity);
-            bool roadBuilt = false;
-            Measure("RefreshTraffic (dirty, utilities current)", refreshTraffic, () =>
+            Assert.True(trafficCity.TrySetCell(256, 257, CellType.Road));
+            _ = trafficCity.UnpoweredZones;
+            long trafficStarted = Stopwatch.GetTimestamp();
+            long trafficBytes = GC.GetAllocatedBytesForCurrentThread();
+            var slices = new List<double>();
+            bool trafficReady;
+            do
             {
-                Assert.True(roadBuilt ? trafficCity.TryUndoBuild() : trafficCity.TrySetCell(256, 257, CellType.Road));
-                roadBuilt = !roadBuilt;
-                _ = trafficCity.UnpoweredZones;
-            });
+                long sliceStarted = Stopwatch.GetTimestamp();
+                trafficReady = trafficCity.AdvanceTraffic();
+                slices.Add(Stopwatch.GetElapsedTime(sliceStarted).TotalMilliseconds);
+            }
+            while (!trafficReady);
+            slices.Sort();
+            Assert.True(slices.Count > 1);
+            _output.WriteLine($"Traffic: {slices.Count:N0} slices, p90 {slices[slices.Count * 9 / 10]:F3} ms, " +
+                $"max {slices[slices.Count - 1]:F3} ms, total {Stopwatch.GetElapsedTime(trafficStarted).TotalMilliseconds:F0} ms, " +
+                $"allocated {GC.GetAllocatedBytesForCurrentThread() - trafficBytes:N0} bytes.");
 
             CitySimulation undoCity = CreateLargeCity(out _);
             Measure("Undo road build (one tile)", () =>
@@ -121,20 +132,25 @@ namespace XCity.Tests
             // unchanged; only the water state in the fingerprint moved) and when the garbage penalty cut
             // taxable income in this unserved city (2d), and for the administration cost and power plant
             // upkeep (2e), and for the late-game rebalance (5x service upkeep, admin 1.2 per resident past
-            // 10,000): this unserved 1.4-million-person fixture now runs at a loss; random states unchanged.
-            var expected = new (ulong Fingerprint, int Money, uint RandomState)[]
+            // 10,000). In 5a, local congestion, land value and reachable jobs change tax and the fingerprint.
+            // The route hash and all five random states are unchanged, and the unserved city still loses money.
+            var expected = new (ulong Fingerprint, int Money, long RandomState)[]
             {
-                (0x0D2256FCAE1A841BUL, 568973, 2647435461),
-                (0xFAA7ED953543848FUL, 138046, 307599695),
-                (0xFAA7ED953543848FUL, -292881, 2398689233),
-                (0xFAA7ED953543848FUL, -723808, 745495504),
-                (0xFAA7ED953543848FUL, -1154735, 632435482)
+                (0x2A1A8AF3AD44EF70UL, 589360, 2647435461),
+                (0x783112271C4CB2AFUL, 178820, 307599695),
+                (0x783112271C4CB2AFUL, -231720, 2398689233),
+                (0x783112271C4CB2AFUL, -642260, 745495504),
+                (0x783112271C4CB2AFUL, -1052800, 632435482)
             };
+            var actual = new List<(ulong Fingerprint, int Money, long RandomState)>();
             foreach (var state in expected)
             {
                 city.Tick();
-                Assert.Equal(state, (Fingerprint(city), city.Money, city.CreateSnapshot().randomState));
+                actual.Add((Fingerprint(city), city.Money, city.CreateSnapshot().randomState));
             }
+            foreach (var state in actual)
+                _output.WriteLine($"(0x{state.Fingerprint:X16}UL, {state.Money}, {state.RandomState}),");
+            Assert.Equal(expected, actual);
         }
 
         private void Measure(string label, Action operation, Action prepare = null)
@@ -227,6 +243,7 @@ namespace XCity.Tests
 
         private static ulong Fingerprint(CitySimulation city)
         {
+            while (!city.AdvanceTraffic(int.MaxValue)) { }
             ulong hash = 14695981039346656037UL;
             for (int x = 100; x <= 412; x++)
             for (int z = 100; z <= 412; z++)

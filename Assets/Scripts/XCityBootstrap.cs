@@ -125,6 +125,7 @@ namespace XCity
         {
             _previewOutput = GetPreviewOutputArg();
             _city = OpenStartupCity();
+            _city.DeferTraffic = true;
             CrashLog.SetMap(_city.Map);
             _nextAutosave = Time.unscaledTime + 15f;
             CreateMaterials();
@@ -386,7 +387,10 @@ namespace XCity
                 UpdateFpsCounter();
                 return;
             }
-            RunSimulationTick();
+            int previousTrafficVersion = _city.TrafficVersion;
+            bool trafficReady = _city.AdvanceTrafficFrame();
+            if (_city.TrafficVersion != previousTrafficVersion) RefreshHUD();
+            RunSimulationTick(trafficReady);
             HandleInput();
             UpdateCameraInertia();
             UpdateTopBar();
@@ -1066,10 +1070,15 @@ namespace XCity
             RefreshHUD();
         }
 
-        private void RunSimulationTick()
+        private void RunSimulationTick(bool trafficReady)
         {
             if (_previewOutput != null || _simSpeed <= 0f) return;
             _simTimer += Time.deltaTime * _simSpeed;
+            if (!trafficReady)
+            {
+                _simTimer = Mathf.Min(_simTimer, TickInterval);
+                return;
+            }
             if (_simTimer < TickInterval) return;
             _simTimer -= TickInterval;
             _city.Tick();
@@ -1157,6 +1166,7 @@ namespace XCity
 
         private void OnDestroy()
         {
+            _city?.CancelTrafficWork();
             foreach (Mesh guide in _roadGuideMeshes)
                 if (guide != null) Destroy(guide);
             _cityRenderer?.Dispose();
@@ -1250,7 +1260,7 @@ namespace XCity
                     $" · Dịch vụ: {DescribeCoverage(_city.GetCoverage(point.x, point.y))}" +
                     (!_city.HasWater(point.x, point.y) ? " · Thiếu nước" : _city.HasDirtyWater(point.x, point.y) ? " · Thiếu nước sạch" : "") +
                     (_city.HasSewage(point.x, point.y) ? "" : " · Thiếu thoát nước") +
-                    (_city.GetTrafficLoad(point.x, point.y) > 100 ? " · Kẹt xe" : "");
+                    (_city.GetTrafficLoad(point.x, point.y) > CitySimulation.JammedRoadLoad ? $" · {UiText.TrafficJam}" : "");
             if (cell.Model == BuildingModel.WaterPump && _city.PumpOnPollutedWater(point.x, point.y))
                 label += " · Mất nước sạch: nguồn bị ô nhiễm";
             if (type == CellType.Residential || type == CellType.Commercial)
@@ -1260,7 +1270,7 @@ namespace XCity
                     label += " · " + UiText.NeedsLandValue(BuildingCatalog.MinLandValue(BuildingCatalog.DensityOf(cell.Model)));
             }
             if (type == CellType.Road)
-                label += $" · Lưu lượng {_city.GetTrafficLoad(point.x, point.y)}%";
+                label += $" · {UiText.TrafficLoad(_city.GetTrafficLoad(point.x, point.y))}";
             if (cell.Model == BuildingModel.WaterPump || cell.Model == BuildingModel.SewagePlant)
                 label += $" · Cấp {CitySimulation.UtilityCapacity} ô qua đường";
             var service = ServiceCatalog.Get(cell.Model);

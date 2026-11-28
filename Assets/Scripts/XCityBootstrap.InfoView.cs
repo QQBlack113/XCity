@@ -273,7 +273,8 @@ namespace XCity
         private void CloseInfoView()
         {
             _inspectedCell = null;
-            if (_cityRenderer.InfoViewEnabled) SetBuildBarOverlay(CityOverlayMode.None);
+            if (_cityRenderer.InfoViewEnabled || _overlays.Mode == CityOverlayMode.Traffic)
+                SetBuildBarOverlay(CityOverlayMode.None);
             else RefreshHUD();
         }
 
@@ -283,13 +284,14 @@ namespace XCity
             RefreshInfoActions();
             bool inspecting = _activeTool == BuildTool.Pan && _inspectedCell.HasValue &&
                 IsInfoCellInBounds(_inspectedCell.Value);
-            bool showLegend = _cityRenderer != null && _cityRenderer.InfoViewEnabled;
+            bool traffic = _overlays != null && _overlays.Mode == CityOverlayMode.Traffic;
+            bool showLegend = traffic || (_cityRenderer != null && _cityRenderer.InfoViewEnabled);
             bool show = inspecting || showLegend;
             if (show)
             {
                 Vector2Int? cell = inspecting ? _inspectedCell : null;
                 // The inspection hint is "Name · fact · fact …": the name heads the panel, each fact gets a line.
-                string[] parts = inspecting ? GetInspectionHint().Split(" · ") : new[] { UiText.Happiness };
+                string[] parts = inspecting ? GetInspectionHint().Split(" · ") : new[] { traffic ? UiText.Traffic : UiText.Happiness };
                 string title = parts[0];
                 if (_infoTitle.text != title || _infoCell != cell)
                     _infoBody.rectTransform.anchoredPosition = Vector2.zero;
@@ -297,7 +299,8 @@ namespace XCity
                 _infoTitle.text = title;
 
                 CityCell inspected = inspecting ? _city.GetCell(cell.Value.x, cell.Value.y) : default;
-                (string icon, Color accent, string kind) = inspecting ? DescribeCell(inspected) : (UiIcon.Smile, UiTheme.MapTeal, "");
+                (string icon, Color accent, string kind) = inspecting
+                    ? DescribeCell(inspected) : (traffic ? UiIcon.Road : UiIcon.Smile, UiTheme.MapTeal, "");
                 _infoGlyph.text = icon;
                 _infoGlyph.color = accent;
                 _infoBadge.color = new Color(accent.r, accent.g, accent.b, 0.16f);
@@ -309,7 +312,7 @@ namespace XCity
                 if (!inspecting || showLegend)
                 {
                     if (body.Length > 0) body.Append('\n');
-                    body.Append(UiText.OverlayLegend);
+                    body.Append(traffic ? UiText.TrafficLegend : UiText.OverlayLegend);
                 }
                 _infoBody.text = body.ToString().TrimEnd('\n');
             }

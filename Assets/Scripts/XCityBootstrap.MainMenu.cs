@@ -64,7 +64,7 @@ namespace XCity
             _save = new CitySave(Application.persistentDataPath, JsonUtility.ToJson, JsonUtility.FromJson,
                 tick => Mathf.FloorToInt(DayNightSystem.StartTimeOfDay +
                     tick * TickInterval / DayNightSystem.CycleDurationSeconds) + 1,
-                message => Debug.LogWarning(message));
+                message => Debug.LogWarning(message), deferTraffic: true);
             _saveMigrationFailed = !_save.MigrateLegacy(UiText.DefaultCityName(1));
             // The menu shows the last played city behind it, read-only (no slot is active, nothing saves).
             int slot = FindContinueSlot();

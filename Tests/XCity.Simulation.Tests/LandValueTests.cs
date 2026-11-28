@@ -68,22 +68,22 @@ namespace XCity.Tests
                 CitySimulation.CellIndex(x + 1, z), CitySimulation.CellIndex(x + 1, z + 1),
                 CitySimulation.CellIndex(x + 2, z), CitySimulation.CellIndex(x + 2, z + 1)
             };
-            var factory = new CityCell { Type = CellType.Industrial, Model = BuildingModel.Factory, Level = 1, Height = 3.8f };
             snapshot.cells = new[]
             {
                 new CityCell { Type = CellType.Residential, Model = BuildingModel.Apartment, Level = 3, Height = 6.4f },
                 new CityCell { Type = CellType.PowerPlant, Level = 1, Height = CitySimulation.PowerPlantHeight },
                 new CityCell { Type = CellType.Road },
                 new CityCell { Type = CellType.Road },
-                factory,
-                factory
+                NetworkTests.Factory(),
+                NetworkTests.Factory()
             };
 
             Assert.True(CitySimulation.TryRestore(snapshot, out var city));
             Assert.True(city.GetTrafficLoad(x, z) > 100);
             int jammed = city.GetLandValue(x, z);
             Assert.True(city.TrySetCell(x + 2, z + 1, CellType.Empty));
-            Assert.Equal(100, city.GetTrafficLoad(x, z));
+            while (!city.AdvanceTraffic()) { }
+            Assert.Equal(66, city.GetTrafficLoad(x, z));
             Assert.Equal(jammed + 12, city.GetLandValue(x, z));
         }
 
