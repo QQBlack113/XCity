@@ -114,7 +114,8 @@ namespace XCity
             Arc.Sample(Start, out RoadPoint entry);
             Arc.Sample(End, out RoadPoint exit);
             float turn = (float)Math.Acos(Math.Max(-1f, Math.Min(1f, RoadPoint.Dot(entry, exit))));
-            return Math.Max(joined ? 4 : 2, Math.Max((int)Math.Ceiling((End - Start) * 2f), (int)Math.Ceiling(turn * 6f)));
+            // The seam correction can bend more sharply than the underlying Bézier in this slice.
+            return Math.Max(joined ? 12 : 2, Math.Max((int)Math.Ceiling((End - Start) * 2f), (int)Math.Ceiling(turn * 6f)));
         }
 
         internal bool DashAt(int step, int steps) =>
@@ -123,8 +124,11 @@ namespace XCity
         internal RoadPoint Sample(float progress, float side, bool joinStart, bool joinEnd,
             float? startSide = null, float? endSide = null)
         {
-            float distance = progress == 1f ? End : Start + (End - Start) * progress;
-            float blendRange = Math.Min(0.5f, (End - Start) * 0.5f);
+            float length = End - Start;
+            float distance = progress == 1f ? End : Start + length * progress;
+            // Use up to one cell of arc to leave a junction. When both ends join,
+            // reserve half of that range for each so their corrections cannot overlap.
+            float blendRange = Math.Min(1f, length) * (joinStart && joinEnd ? 0.5f : 1f);
             if (joinStart && progress == 0f) return Mouth(Previous, Center, startSide ?? side);
             if (joinEnd && progress == 1f) return Mouth(Center, Next, endSide ?? side);
 
