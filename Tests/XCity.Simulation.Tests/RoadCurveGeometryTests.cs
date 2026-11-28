@@ -46,6 +46,37 @@ namespace XCity.Tests
             }
         }
 
+        [Theory]
+        [InlineData(0.335f, 0.335f)]
+        [InlineData(0.445f, 0.5f)]
+        [InlineData(-0.445f, -0.5f)]
+        public void ShortCurveApproachTurnsGraduallyFromTheStraightJunctionEdge(float side, float mouthSide)
+        {
+            // First curved slice outside the T-junction. The raster path turns south
+            // in this cell, so the entry alignment is compressed into a short span.
+            var arc = new RoadArc(new RoadSegment(255.5f, 244.5f, 261.5f, 242.5f, 257.5f, 238.5f, RoadType.Street));
+            var previous = new RoadPoint(255.5f, 244.5f);
+            var center = new RoadPoint(256.5f, 244.5f);
+            var next = new RoadPoint(256.5f, 243.5f);
+            var span = new RoadCurveCell(arc, center, previous, next, true, true,
+                arc.ClosestDistance(RoadArc.Edge(previous, center)), arc.ClosestDistance(RoadArc.Edge(center, next)));
+
+            int steps = span.RibbonSteps(true);
+            RoadPoint last = span.Sample(0f, side, true, false, startSide: mouthSide);
+            RoadPoint direction = center - previous;
+            for (int i = 1; i <= steps; i++)
+            {
+                RoadPoint point = span.Sample(i / (float)steps, side, true, false, startSide: mouthSide);
+                RoadPoint nextDirection = (point - last).Unit;
+                Assert.True(RoadPoint.Dot(direction, nextDirection) >= Math.Cos(Math.PI / 10),
+                    $"Road edge turns more than 18 degrees at ribbon section {i} of {steps}.");
+                direction = nextDirection;
+                last = point;
+            }
+
+            Assert.InRange((last - span.Sample(1f, side, false, false)).Length, 0f, 0.00001f);
+        }
+
         [Fact]
         public void ClipEndsExactlyOnGridEdge()
         {
