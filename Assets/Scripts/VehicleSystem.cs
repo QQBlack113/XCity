@@ -43,6 +43,7 @@ namespace XCity
         {
             public Vector2Int Cell;
             public VehicleCategory District;
+            public int Weight;
         }
 
         private sealed class Vehicle
@@ -95,6 +96,7 @@ namespace XCity
         private float _animTime;
         private int _lastStrobeStep = -1;
         private int _targetCount;
+        private int _candidateWeight;
         private bool _topologyDirty = true;
         private bool _hasEmergencyVehicles;
         private WorldView _view;
@@ -260,13 +262,54 @@ namespace XCity
                 }
 
                 Vehicle blocker = null;
+                bool reversingBus = IsReversingBus(v);
+                bool busInTurn = reversingBus && v.T < VehicleLaneRules.BusTurnExit;
+                bool busApproachingTurn = busInTurn && !VehicleLaneRules.BusCrossing(v.T);
+                bool holdBusTurn = false;
                 Vector2Int nextCell = v.Cell + Dir2D[v.OutDir];
                 for (int j = 0; j < _vehicles.Count; j++)
                 {
                     if (j == i) continue;
                     Vehicle other = _vehicles[j];
+                    bool sameCell = other.Cell == v.Cell, exitCell = other.Cell == nextCell;
+                    if (!sameCell && !exitCell) continue;
                     float minGapSame = Mathf.Clamp((v.Template.Length + other.Template.Length) * 0.5f / _cellSize + 0.14f, 0.42f, 0.96f);
-                    if (other.Cell == v.Cell)
+                    if (busInTurn)
+                    {
+                        int otherHeading = IsReversingBus(other)
+                            ? VehicleLaneRules.BusLaneHeading(other.InDir, other.OutDir, other.T) : other.InDir;
+                        if (busApproachingTurn)
+                        {
+                            if (VehicleLaneRules.BusWaitsForTraffic(sameCell, exitCell, v.OutDir, otherHeading,
+                                other.T, minGapSame - 0.04f))
+                            {
+                                holdBusTurn = true;
+                                LimitSpeed(0f, other);
+                            }
+                            float gap = other.T - v.T;
+                            if (sameCell && otherHeading == v.InDir && gap > 0f && gap < minGapSame)
+                                LimitSpeed(gap < minGapSame * 0.6f ? 0f : other.CurrentSpeed * 0.82f, other);
+                        }
+                        // Once the bus enters the crossing, approaching cars wait for it to clear.
+                        continue;
+                    }
+                    if (IsReversingBus(other))
+                    {
+                        if (VehicleLaneRules.BusCrossing(other.T))
+                        {
+                            if (VehicleLaneRules.YieldsToCrossingBus(sameCell, v.T)) LimitSpeed(0f, other);
+                        }
+                        else
+                        {
+                            int busLane = VehicleLaneRules.BusLaneHeading(other.InDir, other.OutDir, other.T);
+                            int approach = sameCell && v.T < 0.5f ? v.InDir : v.OutDir;
+                            float gap = sameCell ? other.T - v.T : 1f - v.T + other.T;
+                            if (approach == busLane && gap > 0f && gap < minGapSame)
+                                LimitSpeed(gap < minGapSame * 0.6f ? 0f : other.CurrentSpeed * 0.82f, other);
+                        }
+                        continue;
+                    }
+                    if (sameCell)
                     {
                         if (other.OutDir == v.OutDir && other.T > v.T)
                         {
@@ -279,7 +322,7 @@ namespace XCity
                             LimitSpeed(0f, other);
                         }
                     }
-                    else if (other.Cell == nextCell)
+                    else
                     {
                         if (other.InDir == v.OutDir)
                         {
@@ -299,7 +342,7 @@ namespace XCity
                 float prevSpeed = v.CurrentSpeed;
                 v.CurrentSpeed = Mathf.MoveTowards(v.CurrentSpeed, desiredSpeed, 9f * dt);
                 v.BlockedBy = blocker;
-                v.WaitSeconds = blocker != null && v.CurrentSpeed <= StoppedSpeed ? v.WaitSeconds + dt : 0f;
+                v.WaitSeconds = !holdBusTurn && blocker != null && v.CurrentSpeed <= StoppedSpeed ? v.WaitSeconds + dt : 0f;
                 if (v.WaitSeconds >= DeadlockSeconds && IsWaitingInCycle(v))
                 {
                     // shortcut: clear one vehicle in a closed wait cycle; normal spawning fills the slot.
@@ -319,7 +362,7 @@ namespace XCity
                 float length = followsCurve ? Mathf.Max(0.1f, motion.Length) : GridPathLength(v);
                 bool hasCurve = _city.SegmentAt(v.Cell.x, v.Cell.y) != 0;
                 float distMoved = v.CurrentSpeed * dt;
-                distMoved = AdvanceVehicleProgress(v, distMoved, length);
+                distMoved = AdvanceVehicleProgress(v, distMoved, length, holdBusTurn);
                 v.WheelAngle = Mathf.Repeat(v.WheelAngle + (distMoved / Mathf.Max(0.08f, v.Template.WheelRadius)) * Mathf.Rad2Deg, 360f);
 
                 int turnSign = GetTurnSign(v.InDir, v.OutDir);
@@ -399,14 +442,19 @@ namespace XCity
             return true;
         }
 
-        private static float AdvanceVehicleProgress(Vehicle vehicle, float distance, float length)
+        private static bool IsReversingBus(Vehicle vehicle) =>
+            vehicle.BusPath != null && VehicleLaneRules.IsUTurn(vehicle.InDir, vehicle.OutDir);
+
+        private static float AdvanceVehicleProgress(Vehicle vehicle, float distance, float length, bool holdBusTurn = false)
         {
             float travel = distance / Mathf.Max(length, 0.1f);
+            if (holdBusTurn)
+                travel = Mathf.Min(travel, Mathf.Max(0f, VehicleLaneRules.BusTurnEntry - 0.001f - vehicle.T));
             BusPath path = vehicle.BusPath;
-            if (path != null && vehicle.RouteStep == path.StopSteps[vehicle.NextBusStop] && vehicle.T + travel >= 0.5f)
+            float stop = VehicleLaneRules.BusStopProgress(vehicle.InDir, vehicle.OutDir);
+            if (path != null && vehicle.RouteStep == path.StopSteps[vehicle.NextBusStop] && vehicle.T + travel >= stop)
             {
-                travel = Mathf.Max(0f, 0.5f - vehicle.T);
-                distance = travel * length;
+                travel = Mathf.Max(0f, stop - vehicle.T);
                 vehicle.BusDwell = 0.9f;
                 vehicle.CurrentSpeed = 0f;
                 vehicle.WaitSeconds = 0f;
@@ -414,7 +462,7 @@ namespace XCity
                 vehicle.NextBusStop = (vehicle.NextBusStop + 1) % path.StopSteps.Length;
             }
             vehicle.T += travel;
-            return distance;
+            return travel * length;
         }
 
         private static void SelectNextBusDirection(Vehicle vehicle)
@@ -433,7 +481,9 @@ namespace XCity
         private void Recount()
         {
             _candidates.Clear();
+            _candidateWeight = 0;
             int developed = 0;
+            long summedTraffic = 0;
 
             for (int x = _view.MinX; x <= _view.MaxX; x++)
             {
@@ -443,23 +493,28 @@ namespace XCity
                     if (cell.Type == CellType.Road)
                     {
                         if (_city.Roads.GetConnections(x, z) != RoadConnections.None)
+                        {
+                            int load = _city.GetPrivateTrafficLoad(x, z);
+                            int weight = VehicleLaneRules.CarSpawnWeight(load);
+                            summedTraffic += load;
+                            _candidateWeight += weight;
                             _candidates.Add(new RoadCandidate
                             {
                                 Cell = new Vector2Int(x, z),
-                                District = DetectDistrict(x, z)
+                                District = DetectDistrict(x, z),
+                                Weight = weight
                             });
+                        }
                     }
-                    else if (cell.Type != CellType.Empty && cell.Height > 0f)
+                    else if (cell.Type != CellType.Empty && cell.Model != BuildingModel.BusStop && cell.Height > 0f)
                     {
                         developed++;
                     }
                 }
             }
 
-            // Traffic comes from buildings: bare roads stay empty, and roads add cars only up to twice the buildings.
-            _targetCount = _candidates.Count < 2 || developed == 0
-                ? 0
-                : Mathf.Clamp(Mathf.Min(developed * 2, developed / 2 + _candidates.Count / 5), 0, MaxVehicles);
+            _targetCount = VehicleLaneRules.VisibleCarCount(_candidates.Count, developed, summedTraffic,
+                MaxVehicles - _routeVehicles.Count);
         }
 
         private VehicleCategory DetectDistrict(int x, int z)
@@ -572,7 +627,8 @@ namespace XCity
             for (int i = 0; i < _vehicles.Count; i++)
                 _occupied.Add(_vehicles[i].Cell);
 
-            int start = _rng.Next(_candidates.Count);
+            int roll = _rng.Next(_candidateWeight), start = 0;
+            while (roll >= _candidates[start].Weight) roll -= _candidates[start++].Weight;
             for (int offset = 0; offset < _candidates.Count; offset++)
             {
                 RoadCandidate cand = _candidates[(start + offset) % _candidates.Count];
@@ -707,6 +763,7 @@ namespace XCity
         private bool TryCurvedMotion(Vehicle vehicle, out CurvedRoadMotion motion)
         {
             motion = default;
+            if (IsReversingBus(vehicle)) return false;
             var cell = vehicle.Cell;
             return _city.SegmentAt(cell.x, cell.y) != 0 &&
                 CurvedRoadMotion.TryCreate(_city, cell, vehicle.InDir, vehicle.OutDir,
@@ -722,6 +779,11 @@ namespace XCity
         private float GridPathLength(Vehicle vehicle)
         {
             ComputeCurve(vehicle, out Vector3 p0, out Vector3 p1, out Vector3 p2);
+            if (IsReversingBus(vehicle))
+            {
+                Vector3 handle = Dir3D[vehicle.InDir] * (_cellSize * 0.57f);
+                return Mathf.Max(0.1f, (2f * handle.magnitude + 2f * Vector3.Distance(p0, p2)) * 0.5f);
+            }
             return Mathf.Max(0.1f, (Vector3.Distance(p1, p0) + Vector3.Distance(p2, p1) + Vector3.Distance(p2, p0)) * 0.5f);
         }
 
@@ -734,8 +796,19 @@ namespace XCity
             }
             ComputeCurve(vehicle, out Vector3 p0, out Vector3 p1, out Vector3 p2);
             float t = vehicle.T, u = 1f - t;
-            pos = u * u * p0 + 2f * u * t * p1 + t * t * p2;
-            tangent = 2f * u * (p1 - p0) + 2f * t * (p2 - p1);
+            if (IsReversingBus(vehicle))
+            {
+                // A cubic enters and leaves along the lanes instead of pointing across the road at the stop.
+                Vector3 handle = Dir3D[vehicle.InDir] * (_cellSize * 0.57f);
+                Vector3 first = p0 + handle, second = p2 + handle;
+                pos = u * u * u * p0 + 3f * u * u * t * first + 3f * u * t * t * second + t * t * t * p2;
+                tangent = 3f * u * u * (first - p0) + 6f * u * t * (second - first) + 3f * t * t * (p2 - second);
+            }
+            else
+            {
+                pos = u * u * p0 + 2f * u * t * p1 + t * t * p2;
+                tangent = 2f * u * (p1 - p0) + 2f * t * (p2 - p1);
+            }
             if (tangent.sqrMagnitude < 1e-6f) tangent = p2 - p0;
             CityChunkRenderer.ApplyRoadGrade(_city, vehicle.Cell, _cellSize, ref pos, ref tangent);
         }

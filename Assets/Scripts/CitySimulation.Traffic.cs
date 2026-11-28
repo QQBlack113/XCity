@@ -29,6 +29,14 @@ namespace XCity
         internal bool DeferTraffic { get; set; }
         internal int TrafficVersion { get; private set; }
 
+        internal int GetPrivateTrafficLoad(int x, int z)
+        {
+            if (_trafficResult == null || !IsInBounds(x, z) || _cells[x, z].Type != CellType.Road) return 0;
+            int road = CellIndex(x, z);
+            _trafficResult.BusRoadLoad.TryGetValue(road, out int busLoad);
+            return _trafficResult.RoadLoad[road] - busLoad;
+        }
+
         /// <summary>Percent of road capacity used. Lots read the busiest adjacent road.</summary>
         public int GetTrafficLoad(int x, int z)
         {
@@ -132,6 +140,7 @@ namespace XCity
         private sealed class TrafficResult
         {
             internal readonly int[] RoadLoad = new int[GridSize * GridSize];
+            internal readonly Dictionary<int, int> BusRoadLoad = new Dictionary<int, int>();
             internal readonly byte[] Employment = new byte[GridSize * GridSize];
             internal readonly ushort[] Commute = new ushort[GridSize * GridSize];
             internal readonly Dictionary<int, int> BusRiders = new Dictionary<int, int>();
@@ -140,6 +149,7 @@ namespace XCity
             internal void Clear()
             {
                 Array.Clear(RoadLoad, 0, RoadLoad.Length);
+                BusRoadLoad.Clear();
                 Array.Clear(Employment, 0, Employment.Length);
                 Array.Clear(Commute, 0, Commute.Length);
                 BusRiders.Clear();
@@ -288,7 +298,11 @@ namespace XCity
                     else if (_loadedRoad < _loadedRoads.Count)
                     {
                         int road = _loadedRoads[_loadedRoad++];
-                        _result.RoadLoad[road] = PercentLoad(road, _result.RoadLoad[road]);
+                        int flow = _result.RoadLoad[road];
+                        int total = PercentLoad(road, flow);
+                        if (_result.BusRoadLoad.TryGetValue(road, out int busFlow))
+                            _result.BusRoadLoad[road] = total - PercentLoad(road, flow - busFlow);
+                        _result.RoadLoad[road] = total;
                     }
                     else
                     {

@@ -186,6 +186,11 @@ namespace XCity
                         time += BusTravelCost + TravelCost(road) - RoadStepCost;
                         // A bus uses one road slot per departure wave, regardless of its passenger count.
                         AddFlow(road, CommuteWaves);
+                        if (_pass == 1)
+                        {
+                            _result.BusRoadLoad.TryGetValue(road, out int busFlow);
+                            _result.BusRoadLoad[road] = busFlow + CommuteWaves;
+                        }
                     }
                     line.RoundTripCost = time;
                 }

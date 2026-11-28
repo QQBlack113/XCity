@@ -48,6 +48,7 @@ namespace XCity
         internal const int BusUpkeep = 36;
         internal const int BusCatchment = 5;
         private const int MaxBusRouteSteps = 1024;
+        private const int MaxBusTurnDetour = 24;
         private readonly List<BusRoute> _busRoutes = new List<BusRoute>();
         private readonly List<int> _busPathScratch = new List<int>();
         private bool _busPathsDirty = true;
@@ -128,27 +129,62 @@ namespace XCity
                     if (stops[j] == stops[i] || access[j] == access[i]) return false;
             }
 
-            var cells = new List<int>();
-            var directions = new List<int>();
-            var offsets = new int[stops.Count];
             int legs = closed ? stops.Count : stops.Count - 1;
+            var legSteps = new int[legs][];
+            int length = 0;
             for (int i = 0; i < legs; i++)
             {
-                int from = access[i], to = access[(i + 1) % stops.Count];
-                offsets[i] = cells.Count;
-                if (!Roads.TryFindPath(from / GridSize, from % GridSize, to / GridSize, to % GridSize, _busPathScratch) ||
-                    _busPathScratch.Count == 0 || cells.Count + _busPathScratch.Count > MaxBusRouteSteps)
+                if (!FindLeg(i, RoadConnections.All, RoadConnections.All) || length + _busPathScratch.Count > MaxBusRouteSteps)
                     return false;
-                foreach (int direction in _busPathScratch)
+                legSteps[i] = _busPathScratch.ToArray();
+                length += legSteps[i].Length;
+            }
+
+            if (closed)
+            {
+                for (int i = 0; i < legs; i++)
                 {
-                    cells.Add(from);
-                    directions.Add(direction);
-                    from += BusRoadStep(direction);
+                    int[] previous = legSteps[(i + legs - 1) % legs];
+                    int[] next = legSteps[(i + 1) % legs];
+                    int[] current = legSteps[i];
+                    int returnDirection = previous[previous.Length - 1] ^ 1;
+                    if (current[0] != returnDirection) continue;
+
+                    var departures = RoadConnections.All & ~(RoadConnections)(1 << returnDirection);
+                    var arrivals = RoadConnections.All & ~(RoadConnections)(1 << (next[0] ^ 1));
+                    if (!FindLeg(i, departures, arrivals)) continue;
+                    int extra = _busPathScratch.Count - current.Length;
+                    if (extra > MaxBusTurnDetour || length + extra > MaxBusRouteSteps) continue;
+                    legSteps[i] = _busPathScratch.ToArray();
+                    length += extra;
                 }
             }
-            if (!closed) offsets[stops.Count - 1] = cells.Count;
-            path = new BusPath(cells.ToArray(), directions.ToArray(), offsets);
+
+            var cells = new int[length];
+            var directions = new int[length];
+            var offsets = new int[stops.Count];
+            int step = 0;
+            for (int i = 0; i < legs; i++)
+            {
+                int road = access[i];
+                offsets[i] = step;
+                foreach (int direction in legSteps[i])
+                {
+                    cells[step] = road;
+                    directions[step++] = direction;
+                    road += BusRoadStep(direction);
+                }
+            }
+            if (!closed) offsets[stops.Count - 1] = step;
+            path = new BusPath(cells, directions, offsets);
             return true;
+
+            bool FindLeg(int leg, RoadConnections departures, RoadConnections arrivals)
+            {
+                int from = access[leg], to = access[(leg + 1) % stops.Count];
+                return Roads.TryFindPath(from / GridSize, from % GridSize, to / GridSize, to % GridSize,
+                    _busPathScratch, departures, arrivals) && _busPathScratch.Count != 0;
+            }
         }
 
         private int BusStopAccess(int stop)
