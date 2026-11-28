@@ -12,14 +12,14 @@
 3. Nhánh tách từ `main` mới nhất; trước khi báo xong phải đạt `dotnet test` + CompileCheck.
 4. Mọi agent đọc file này trước khi bắt đầu.
 
-## Trạng thái nóng (đọc trước)
-- `main` = `61e41de` (dốc 3 ô + công cụ địa hình, save 17). Demo mới nhất: `v0.1.0-demo.11`.
-- Nhánh `claude/trusting-einstein-1p5whu` hơn `main` 2 commit, CHƯA lên main: 4b `f232c4e` (đoạn đường cong, save 18) và 4c `dfae0a4` (công cụ ba chạm, nút Thẳng/Cong). 143 test đạt.
-- Codex đang làm 4d trên `codex/curved-roads` (vẽ đường cong, giao lộ, xe theo đường cong). Khi xong: gộp 4d vào nhánh trên, chạy test + CompileCheck, hỏi Anh NiK rồi đẩy `main`, Anh NiK tạo tag demo kế (demo.12).
-- Lỗi mở: hộp chọn Đường trên máy chỉ hiện "Đường" và "Cầu" (thiếu 4 loại đường) — chờ Anh NiK xác nhận dòng phiên bản ở góc dưới phải màn hình để biết bản nào.
-- Gemini CLI: chưa có khóa API (Anh NiK chưa nhập). Gemini (chatbot) đã làm: shader nước, shader trời, rà UiText, tên thành phố, ý tưởng công trình (`docs/phase7-buildings.md`).
-- Giờ báo cáo cho Anh NiK: giờ Việt Nam.
-- Phát hành: Anh NiK tạo release từ `main` trên web (Publish, tích pre-release) → `demo-release.yml` build APK + IPA (Mac GitHub) và gắn 2 nút tải. Phiên cloud không đẩy được tag.
+## Trạng thái nóng (đọc trước, 28/11 21:20)
+- `main` có: giai đoạn 2–4 đủ (loại đường, đường cong ba chạm, dốc 3 ô, công cụ địa hình, save 18) và **5a giao thông theo ô** (PR #8 của QQBlack113). Test đạt trên GitHub.
+- Kinh tế sau 5a (`EconomyReportTests`): Đô thị lớn 16.600 dân lãi +5.600/lượt; không cần chỉnh.
+- Đang làm: **5b xe buýt** — bạn Anh NiK (QQBlack113, PR từ fork). Codex: `codex/tutorial-v2` (gợi ý lần đầu). Antigravity: `ag/building-variety` (biến thể nhà).
+- Không chạy Unity bằng agent (tốn token): Anh NiK tự thử trên iPhone qua bản demo.
+- Gộp: Claude mở PR → test GitHub đạt → gộp. PR từ fork: Claude đọc code rồi gộp trên GitHub.
+- Phát hành: Anh NiK tạo release từ `main` (Publish, pre-release, tag `v0.1.0-demo.N`) → `demo-release.yml` build APK + IPA.
+- Giờ báo cáo: giờ Việt Nam.
 
 ## Quy tắc làm việc với Anh NiK (bắt buộc)
 1. Gọi là "Anh NiK". Trả lời ngắn gọn, đủ ý, bằng tiếng Việt.
