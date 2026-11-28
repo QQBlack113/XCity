@@ -504,7 +504,8 @@ namespace XCity
             _gestureStart = position;
             _panMoved = false;
             _lastPointerPos = position;
-            if (_activeTool == BuildTool.Bridge && TryGetCell(position, out var bank))
+            if (UsingCurveRoadTool) UpdateCurvePreview(position);
+            else if (_activeTool == BuildTool.Bridge && TryGetCell(position, out var bank))
             {
                 if (CitySimulation.IsBuildable(bank.x, bank.y))
                 {
@@ -518,9 +519,15 @@ namespace XCity
 
         private void ContinueGesture(Vector2 position)
         {
-            if (!_isDragging || IsPointerOverUI(position)) return;
+            if (!_isDragging) return;
+            if (IsPointerOverUI(position))
+            {
+                HideCurvePreview();
+                return;
+            }
 
-            if (_activeTool == BuildTool.Pan)
+            if (UsingCurveRoadTool) UpdateCurvePreview(position);
+            else if (_activeTool == BuildTool.Pan)
             {
                 if (!_panMoved && !IsPanMovement(position)) return;
                 _panMoved = true;
@@ -597,7 +604,7 @@ namespace XCity
                     }
                     RefreshHUD();
                 }
-                else if (_activeTool == BuildTool.Road && !IsPanMovement(position))
+                else if (_activeTool == BuildTool.Road && (_curveRoads || !IsPanMovement(position)))
                 {
                     HandleRoadTap(cell);
                 }
@@ -616,6 +623,8 @@ namespace XCity
             _isDragging = false;
             _activeFingerId = -1;
             _bridgeStart = null;
+            _curvePreviewEnd = null;
+            _curvePreviewPath = null;
             if (_stroke.Count == 0) return;
             HideStreetPreview();
             _stroke.Clear();
@@ -1491,10 +1500,13 @@ namespace XCity
                         : $"{hint} · {item.Name} · ${item.Cost:N0}";
                 }
                 bool isBridge = _activeTool == BuildTool.Bridge;
-                bool showStrokeCost = isBridge ? HasBridgePrice : _stroke.Count > 0;
+                bool hasCurvePreview = _curvePreviewEnd.HasValue;
+                if (hasCurvePreview) RefreshCurvePreview();
+                bool showStrokeCost = hasCurvePreview ? _curvePreviewPath?.Count > 0
+                    : isBridge ? HasBridgePrice : _stroke.Count > 0;
                 if (showStrokeCost)
                 {
-                    if (!isBridge) RefreshStrokePreview();
+                    if (!isBridge && !hasCurvePreview) RefreshStrokePreview();
                     UpdateStrokeCost();
                 }
                 else if (_strokeCostLabel.gameObject.activeSelf)

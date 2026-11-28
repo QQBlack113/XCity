@@ -96,7 +96,7 @@ namespace XCity
         public const string CurveTapStart = "Đường cong: chạm điểm đầu";
         public const string CurveTapBend = "Chạm điểm uốn · Chạm lại điểm đầu để dừng";
         public const string CurveTapEnd = "Chạm điểm cuối để xây đường cong";
-        public const string CurveFailed = "Không xây được: đường cong qua nước, quá dài hoặc thiếu tiền";
+        public const string CurveFailed = "Không xây được đường cong: vướng ô cấm, quá dài hoặc thiếu tiền";
         public const string CurveModeOn = "Cong";
         public const string CurveModeOff = "Thẳng";
 
