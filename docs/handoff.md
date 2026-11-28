@@ -4,9 +4,8 @@
 | Ai | Vai |
 |---|---|
 | Claude (cloud) | Điều phối, thiết kế, viết prompt, xem lại, gộp nhánh, chạy test, **đẩy `main` khi Anh NiK duyệt**, theo dõi bản demo, mô phỏng/kinh tế |
-| Codex 1 (máy tính) | Tính năng nặng, nhánh `codex/<tên>` |
-| Codex 2 (máy tính, có Unity) | Kiểm thử trong Unity: lỗi Console/shader, chạy game, ảnh chụp, báo lỗi; sửa nhỏ ở `codex/fix-<tên>` |
-| Antigravity (máy tính) | Đồ họa, shader, giao diện, nội dung; nhánh `ag/<tên>` |
+| Codex (máy tính, có Unity) | Tính năng nặng (nhánh `codex/<tên>`) và kiểm thử trong Unity: lỗi Console/shader, chạy game, ảnh chụp |
+| Antigravity (máy tính) | Đồ họa, shader, giao diện, nội dung; nhánh `ag/<tên>`; đỡ kiểm thử Unity khi Codex bận |
 
 1. Chỉ Claude đẩy `main`, và chỉ khi Anh NiK duyệt. Agent khác đẩy nhánh riêng rồi báo Anh NiK.
 2. Không hai agent sửa cùng file cùng lúc: prompt giao việc ghi rõ file được sửa / không được đụng.
