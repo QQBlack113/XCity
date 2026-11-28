@@ -39,12 +39,16 @@ namespace XCity
 
         private static readonly Color32[] CladdingPalette =
         {
-            new Color32(176, 182, 188, 255), // Aluzinc silver
-            new Color32(96, 106, 116, 255),  // Weathered slate steel
-            new Color32(188, 182, 172, 255), // Precast warm concrete
-            new Color32(152, 92, 74, 255),   // Industrial red-brown brick
-            new Color32(126, 138, 128, 255), // Olive/sage sheet metal
-            new Color32(182, 168, 146, 255)  // Muted sand cladding
+            new Color32(176, 182, 188, 255), // 0: Aluzinc silver
+            new Color32(96, 106, 116, 255),  // 1: Weathered slate steel
+            new Color32(188, 182, 172, 255), // 2: Precast warm concrete
+            new Color32(152, 92, 74, 255),   // 3: Industrial red-brown brick
+            new Color32(126, 138, 128, 255), // 4: Olive/sage sheet metal
+            new Color32(182, 168, 146, 255), // 5: Muted sand cladding
+            new Color32(86, 128, 114, 255),  // 6: Vietnamese jade-green corrugated sheet
+            new Color32(74, 114, 124, 255),  // 7: Muted teal steel
+            new Color32(204, 194, 172, 255), // 8: Warm cream-beige plaster/sheet
+            new Color32(174, 118, 88, 255)   // 9: Weathered terracotta ochre
         };
 
         private static readonly Color32[] ContainerPalette =
@@ -52,7 +56,19 @@ namespace XCity
             new Color32(62, 122, 168, 255),  // Maersk blue
             new Color32(162, 72, 52, 255),   // Rust corten red
             new Color32(56, 118, 82, 255),   // Evergreen
-            new Color32(198, 148, 54, 255)   // Ochre
+            new Color32(198, 148, 54, 255),  // Ochre
+            new Color32(64, 132, 134, 255),  // Jade teal
+            new Color32(188, 96, 62, 255)    // Warm terracotta
+        };
+
+        private static readonly Color32[] IndustrialSignPalette =
+        {
+            new Color32(54, 104, 156, 255),
+            new Color32(208, 104, 44, 255),
+            new Color32(46, 124, 96, 255),
+            new Color32(176, 68, 54, 255),
+            new Color32(214, 164, 48, 255),
+            new Color32(64, 92, 118, 255)
         };
 
         private struct CellRng
@@ -83,6 +99,7 @@ namespace XCity
             var paletteRng = new CellRng(BuildingMeshFactory.Hash(x, z, (int)cell.Type + 404));
             int shapeLevel = cell.Model == BuildingModel.Default ? cell.Level : 1;
             var shapeRng = new CellRng(BuildingMeshFactory.Hash(x, z, (int)cell.Type * 19 + shapeLevel + 707));
+            var detailRng = new CellRng(BuildingMeshFactory.Hash(x, z, 3037));
             float h = Mathf.Max(1.8f, cell.Height);
 
             if (cell.Type == CellType.PowerPlant)
@@ -95,13 +112,13 @@ namespace XCity
             switch (cell.Model)
             {
                 case BuildingModel.Workshop:
-                    BuildWorkshop(b, h, ref paletteRng, ref shapeRng, BuildingMeshFactory.CatalogVariant(x, z));
+                    BuildWorkshop(b, h, ref paletteRng, ref shapeRng, ref detailRng, BuildingMeshFactory.CatalogVariant(x, z));
                     return;
                 case BuildingModel.Warehouse:
-                    BuildWarehouse(b, h, ref paletteRng, ref shapeRng, BuildingMeshFactory.CatalogVariant(x, z));
+                    BuildWarehouse(b, h, ref paletteRng, ref shapeRng, ref detailRng, BuildingMeshFactory.CatalogVariant(x, z));
                     return;
                 case BuildingModel.Factory:
-                    BuildHeavyFactoryCatalog(b, h, ref paletteRng, BuildingMeshFactory.CatalogVariant(x, z));
+                    BuildHeavyFactoryCatalog(b, h, ref paletteRng, ref detailRng, BuildingMeshFactory.CatalogVariant(x, z));
                     return;
             }
 
@@ -109,22 +126,22 @@ namespace XCity
             switch (archetype)
             {
                 case IndustrialArchetype.LogisticsHub:
-                    BuildWarehouse(b, h, ref paletteRng, ref shapeRng);
+                    BuildWarehouse(b, h, ref paletteRng, ref shapeRng, ref detailRng);
                     break;
                 case IndustrialArchetype.SawtoothPlant:
-                    BuildSawtoothPlant(b, h, ref paletteRng);
+                    BuildSawtoothPlant(b, h, ref paletteRng, ref detailRng);
                     break;
                 case IndustrialArchetype.ChemicalTankFarm:
-                    BuildChemicalPlant(b, x, z, h, ref paletteRng);
+                    BuildChemicalPlant(b, x, z, h, ref paletteRng, ref detailRng);
                     break;
                 case IndustrialArchetype.BulkSilosMill:
-                    BuildBulkSilosMill(b, h, ref paletteRng);
+                    BuildBulkSilosMill(b, h, ref paletteRng, ref detailRng);
                     break;
                 case IndustrialArchetype.HeavyFoundry:
-                    BuildHeavyFoundry(b, h, ref paletteRng);
+                    BuildHeavyFoundry(b, h, ref paletteRng, ref detailRng);
                     break;
                 case IndustrialArchetype.CleanTechFab:
-                    BuildCleanTechFab(b, h, ref paletteRng);
+                    BuildCleanTechFab(b, h, ref paletteRng, ref detailRng);
                     break;
             }
         }
@@ -262,11 +279,13 @@ namespace XCity
             }
         }
 
-        private static void BuildWorkshop(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng shapeRng, int variant)
+        private static void BuildWorkshop(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng shapeRng,
+            ref CellRng detailRng, int variant)
         {
             const float baseY = 0.04f;
-            Color32 hallWall = CladdingPalette[paletteRng.Range(0, 2) == 0 ? 0 : 4];
-            Color32 officeBrick = CladdingPalette[3];
+            int[] hallIndices = { 0, 4, 6, 7, 8 };
+            Color32 hallWall = CladdingPalette[hallIndices[paletteRng.Range(0, hallIndices.Length)]];
+            Color32 officeBrick = CladdingPalette[paletteRng.Next() < 0.55f ? 3 : 9];
             float hallH = h * (variant == 2 ? 0.91f : 0.74f);
 
             // Fabrication hall on left/rear
@@ -295,14 +314,37 @@ namespace XCity
             AddStorageTank(b, new Vector3(-1.42f, baseY, 1.05f), 0.24f, 1.28f, TankSilver, SafetyOrange);
             if (shapeRng.Next() < 0.7f)
                 AddIsoContainer(b, new Vector3(1.12f, baseY + 0.32f, -1.15f), 1.05f, 0, ContainerPalette[paletteRng.Range(0, ContainerPalette.Length)]);
+
+            // Deterministic cell-hash details: signboard, solar panels, AC unit, water tank
+            Color32 signColor = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
+            BuildingMeshFactory.AddShopSignboard(b, hallCenter, hallSize, 0, -0.68f, 0.68f,
+                baseY + hallH - 0.36f, baseY + hallH - 0.14f, signColor, ApronConcrete);
+            int roll = detailRng.Range(0, 3);
+            if (roll == 0)
+            {
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(offCenter.x, baseY + offH, offCenter.z - 0.15f), 0.68f, 0.46f, 0.14f);
+                BuildingMeshFactory.AddWallAcUnit(b, offCenter, offSize, 2, 0.10f, baseY + 0.62f, ApronConcrete);
+            }
+            else if (roll == 1)
+            {
+                BuildingMeshFactory.AddRooftopWaterTank(b, new Vector3(offCenter.x + 0.18f, baseY + offH, offCenter.z - 0.25f), 0.85f);
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(offCenter.x - 0.20f, baseY + offH, offCenter.z + 0.25f), 0.56f, 0.40f, 0.12f);
+            }
+            else
+            {
+                BuildingMeshFactory.AddSlopedAwning(b, new Vector3(offCenter.x, baseY + 0.96f, offCenter.z + offSize.z * 0.5f),
+                    0.78f, 0.24f, 0.09f, signColor, SteelBeam);
+                BuildingMeshFactory.AddWallAcUnit(b, offCenter, offSize, 2, 0.10f, baseY + 0.62f, ApronConcrete);
+            }
         }
 
         private static void BuildWarehouse(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng shapeRng,
-            int variant = -1)
+            ref CellRng detailRng, int variant = -1)
         {
             const float baseY = 0.04f;
-            Color32 wall = CladdingPalette[paletteRng.Range(0, 3)];
-            Color32 accent = paletteRng.Next() < 0.5f ? LogisticsBlue : SafetyOrange;
+            int[] wallIndices = { 0, 1, 2, 5, 6, 7, 8 };
+            Color32 wall = CladdingPalette[wallIndices[paletteRng.Range(0, wallIndices.Length)]];
+            Color32 accent = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
             float hallH = variant < 0 ? Mathf.Clamp(h * 0.80f, 1.75f, 2.65f) :
                 h * (variant == 0 ? 0.82f : 0.72f);
 
@@ -318,7 +360,7 @@ namespace XCity
             // 3-bay loading dock on +Z
             AddLoadingDockRow(b, hallCenter, hallSize, 3, accent);
 
-            // 2 rooftop HVAC chillers
+            // 2 rooftop HVAC chillers or roof form
             var roof = new Vector3(0f, baseY + hallH, hallCenter.z);
             if (variant == 1)
                 AddBarrelRoof(b, roof, hallSize.x, hallSize.z, h * 0.25f, wall);
@@ -336,12 +378,31 @@ namespace XCity
             AddIsoContainer(b, new Vector3(-1.12f, baseY + 0.30f, 1.18f), 1.10f, 1, ContainerPalette[c1]);
             if (shapeRng.Next() < 0.65f)
                 AddIsoContainer(b, new Vector3(-1.12f, baseY + 0.90f, 1.18f), 1.06f, 1, ContainerPalette[c2]);
+
+            // Logistics signboard, rooftop solar array, and AC unit
+            BuildingMeshFactory.AddShopSignboard(b, hallCenter, hallSize, 0, -0.78f, 0.78f,
+                baseY + hallH - 0.56f, baseY + hallH - 0.36f, accent, ApronConcrete);
+            int roll = detailRng.Range(0, 3);
+            if (variant != 1 && variant != 2)
+            {
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(-0.78f, baseY + hallH, 0.15f), 0.78f, 0.46f, 0.14f);
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(0.74f, baseY + hallH, 0.15f), 0.78f, 0.46f, 0.14f);
+            }
+            if (roll == 0)
+                BuildingMeshFactory.AddWallAcUnit(b, hallCenter, hallSize, 2, 0.22f, baseY + 0.85f, ApronConcrete);
+            else if (roll == 1)
+                BuildingMeshFactory.AddFlowerBox(b, new Vector3(1.18f, baseY + 0.10f, 1.48f), 0.56f,
+                    BuildingMeshFactory.PickFlowerColor(paletteRng.Range(0, 16)));
+            else if (variant != 1 && variant != 2)
+                BuildingMeshFactory.AddRooftopWaterTank(b, new Vector3(0.05f, baseY + hallH, -0.60f), 0.90f);
         }
 
-        private static void BuildHeavyFactoryCatalog(MeshBuilder b, float h, ref CellRng paletteRng, int variant)
+        private static void BuildHeavyFactoryCatalog(MeshBuilder b, float h, ref CellRng paletteRng,
+            ref CellRng detailRng, int variant)
         {
             const float baseY = 0.04f;
-            Color32 wall = CladdingPalette[paletteRng.Range(1, 4)];
+            int[] wallIndices = { 1, 2, 3, 4, 6, 7, 9 };
+            Color32 wall = CladdingPalette[wallIndices[paletteRng.Range(0, wallIndices.Length)]];
             float hallH = h * (variant == 2 ? 0.76f : 0.62f);
 
             // High-bay main manufacturing hall shifted slightly right
@@ -371,13 +432,22 @@ namespace XCity
             AddPipeRack(b, new Vector3(-1.22f, baseY, 0.15f), new Vector3(-0.65f, baseY, 0.15f), 1.65f, TankSilver, SteelBeam);
             AddTaperedStack(b, new Vector3(-1.18f, baseY, -1.38f), 0.24f, 0.14f,
                 h * CatalogStackHeightRatio, SiloConcrete, OxideRed);
+
+            Color32 signColor = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
+            BuildingMeshFactory.AddShopSignboard(b, hallCenter, hallSize, 0, -0.68f, 0.68f,
+                baseY + hallH - 0.38f, baseY + hallH - 0.16f, signColor, ApronConcrete);
+            BuildingMeshFactory.AddWallAcUnit(b, hallCenter, hallSize, 2, 0.20f, baseY + 0.90f, ApronConcrete);
+            if (detailRng.Next() < 0.7f)
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(0.32f, baseY + hallH + (variant == 2 ? h * 0.21f : 0f),
+                    variant == 1 ? 0.30f : -0.20f), 0.78f, 0.46f, 0.14f, pitchedMount: variant == 1);
         }
 
-        private static void BuildSawtoothPlant(MeshBuilder b, float h, ref CellRng paletteRng)
+        private static void BuildSawtoothPlant(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng detailRng)
         {
             const float baseY = 0.04f;
-            Color32 upperWall = CladdingPalette[paletteRng.Range(0, 3)];
-            Color32 brickPlinth = CladdingPalette[3];
+            int[] upperIndices = { 0, 2, 5, 6, 8 };
+            Color32 upperWall = CladdingPalette[upperIndices[paletteRng.Range(0, upperIndices.Length)]];
+            Color32 brickPlinth = CladdingPalette[paletteRng.Next() < 0.6f ? 3 : 9];
             float hallH = Mathf.Clamp(h * 0.58f, 1.55f, 2.25f);
 
             Vector3 hallCenter = new Vector3(0f, baseY + hallH * 0.5f, -0.38f);
@@ -399,12 +469,22 @@ namespace XCity
 
             AddLoadingDockRow(b, hallCenter, hallSize, 2, SafetyYellow);
             b.AddBox(new Vector3(1.18f, baseY + 0.34f, 1.12f), new Vector3(0.54f, 0.68f, 0.52f), SteelBeam, RoofLight);
+
+            Color32 signColor = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
+            BuildingMeshFactory.AddShopSignboard(b, offCenter, offSize, 0, -0.52f, 0.52f,
+                baseY + 0.90f, baseY + 1.08f, signColor, ApronConcrete);
+            BuildingMeshFactory.AddSolarPanel(b, new Vector3(-0.92f, baseY + 1.10f, 0.96f), 0.66f, 0.44f, 0.14f);
+            if (detailRng.Next() < 0.5f)
+                BuildingMeshFactory.AddWallAcUnit(b, offCenter, offSize, 3, 0.05f, baseY + 0.65f, ApronConcrete);
+            else
+                BuildingMeshFactory.AddRooftopWaterTank(b, new Vector3(-0.34f, baseY + 1.10f, 0.94f), 0.78f);
         }
 
-        private static void BuildChemicalPlant(MeshBuilder b, int x, int z, float h, ref CellRng paletteRng)
+        private static void BuildChemicalPlant(MeshBuilder b, int x, int z, float h, ref CellRng paletteRng, ref CellRng detailRng)
         {
             const float baseY = 0.04f;
-            Color32 controlWall = CladdingPalette[paletteRng.Range(0, 2)];
+            int[] ctrlIndices = { 0, 1, 6, 7, 8 };
+            Color32 controlWall = CladdingPalette[ctrlIndices[paletteRng.Range(0, ctrlIndices.Length)]];
 
             // Control/pump house on front-right
             Vector3 pumpCenter = new Vector3(0.86f, baseY + 0.68f, 0.48f);
@@ -424,12 +504,23 @@ namespace XCity
 
             if (HasChemicalStack(x, z))
                 AddTaperedStack(b, new Vector3(-1.22f, baseY, -1.35f), 0.16f, 0.10f, h * 1.24f, SteelBeam, SafetyOrange);
+
+            Color32 signColor = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
+            BuildingMeshFactory.AddShopSignboard(b, pumpCenter, pumpSize, 0, -0.48f, 0.48f,
+                baseY + 1.15f, baseY + 1.32f, signColor, ApronConcrete);
+            BuildingMeshFactory.AddWallAcUnit(b, pumpCenter, pumpSize, 2, -0.15f, baseY + 0.75f, ApronConcrete);
+            if (detailRng.Next() < 0.6f)
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(pumpCenter.x, baseY + 1.36f, pumpCenter.z - 0.10f), 0.72f, 0.46f, 0.14f);
+            else
+                BuildingMeshFactory.AddSlopedAwning(b, new Vector3(pumpCenter.x, baseY + 0.68f, pumpCenter.z + pumpSize.z * 0.5f),
+                    0.82f, 0.24f, 0.09f, signColor, SteelBeam);
         }
 
-        private static void BuildBulkSilosMill(MeshBuilder b, float h, ref CellRng paletteRng)
+        private static void BuildBulkSilosMill(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng detailRng)
         {
             const float baseY = 0.04f;
-            Color32 shedWall = CladdingPalette[paletteRng.Range(2, 6)];
+            int[] shedIndices = { 2, 3, 4, 5, 6, 8, 9 };
+            Color32 shedWall = CladdingPalette[shedIndices[paletteRng.Range(0, shedIndices.Length)]];
             float siloH = Mathf.Clamp(h * 1.05f, 2.6f, 3.65f);
 
             // Row of 3 concrete silos along back
@@ -448,12 +539,21 @@ namespace XCity
 
             // Diagonal/elevated feed bridge from silos to shed
             AddPipeRack(b, new Vector3(0f, baseY, -0.55f), new Vector3(0f, baseY, 0.25f), 1.72f, RoofLight, SteelBeam);
+
+            Color32 signColor = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
+            BuildingMeshFactory.AddShopSignboard(b, shedCenter, shedSize, 0, -0.68f, 0.68f,
+                baseY + 1.18f, baseY + 1.44f, signColor, ApronConcrete);
+            BuildingMeshFactory.AddSolarPanel(b, new Vector3(-0.72f, baseY + 1.56f, 0.46f), 0.72f, 0.46f, 0.14f);
+            if (detailRng.Next() < 0.55f)
+                BuildingMeshFactory.AddSolarPanel(b, new Vector3(0.42f, baseY + 1.56f, 0.46f), 0.72f, 0.46f, 0.14f);
+            else
+                BuildingMeshFactory.AddWallAcUnit(b, shedCenter, shedSize, 2, 0.10f, baseY + 0.82f, ApronConcrete);
         }
 
-        private static void BuildHeavyFoundry(MeshBuilder b, float h, ref CellRng paletteRng)
+        private static void BuildHeavyFoundry(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng detailRng)
         {
             const float baseY = 0.04f;
-            Color32 steelWall = CladdingPalette[1];
+            Color32 steelWall = CladdingPalette[paletteRng.Next() < 0.7f ? 1 : 7];
             float hallH = Mathf.Clamp(h * 0.68f, 1.95f, 2.65f);
 
             // Heavy weathered steel high-bay hall
@@ -481,13 +581,23 @@ namespace XCity
             // Tapered brick/concrete smokestack
             Color32 stackColor = paletteRng.Next() < 0.5f ? CladdingPalette[3] : SiloConcrete;
             AddTaperedStack(b, new Vector3(1.18f, baseY, -1.38f), 0.25f, 0.14f, h * 1.38f, stackColor, OxideRed);
+
+            Color32 signColor = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
+            BuildingMeshFactory.AddShopSignboard(b, hallCenter, hallSize, 0, -0.70f, 0.70f,
+                baseY + hallH - 0.36f, baseY + hallH - 0.14f, signColor, ApronConcrete);
+            if (detailRng.Next() < 0.5f)
+                BuildingMeshFactory.AddWallAcUnit(b, hallCenter, hallSize, 3, 0.15f, baseY + 0.92f, ApronConcrete);
+            else
+                BuildingMeshFactory.AddRooftopWaterTank(b, new Vector3(-1.05f, baseY + hallH, 0.36f), 0.85f);
         }
 
-        private static void BuildCleanTechFab(MeshBuilder b, float h, ref CellRng paletteRng)
+        private static void BuildCleanTechFab(MeshBuilder b, float h, ref CellRng paletteRng, ref CellRng detailRng)
         {
             const float baseY = 0.04f;
-            Color32 panelWhite = new Color32(214, 218, 222, 255);
-            Color32 accent = paletteRng.Next() < 0.5f ? LogisticsBlue : new Color32(62, 152, 148, 255);
+            Color32 panelWhite = paletteRng.Next() < 0.65f
+                ? new Color32(214, 218, 222, 255)
+                : CladdingPalette[8];
+            Color32 accent = IndustrialSignPalette[paletteRng.Range(0, IndustrialSignPalette.Length)];
             float mainH = Mathf.Clamp(h * 0.74f, 1.65f, 2.55f);
 
             // Main crisp architectural fab block
@@ -508,6 +618,16 @@ namespace XCity
                 RoofLight, RoofDark, topSurface: BuildingSurface.Roof);
             AddRooftopHvac(b, new Vector3(0.88f, baseY + mainH, -0.35f), 1.1f);
             AddLoadingDockRow(b, hallCenter, hallSize, 2, accent);
+
+            BuildingMeshFactory.AddShopSignboard(b, hallCenter, hallSize, 0, -0.76f, 0.76f,
+                baseY + mainH - 0.36f, baseY + mainH - 0.19f, accent, ApronConcrete);
+            BuildingMeshFactory.AddSolarPanel(b, new Vector3(-0.75f, baseY + mainH, 0.42f), 0.72f, 0.42f, 0.14f);
+            BuildingMeshFactory.AddSolarPanel(b, new Vector3(0.15f, baseY + mainH, 0.42f), 0.72f, 0.42f, 0.14f);
+            if (detailRng.Next() < 0.6f)
+                BuildingMeshFactory.AddFlowerBox(b, new Vector3(1.12f, baseY + 0.10f, 1.44f), 0.56f,
+                    BuildingMeshFactory.PickFlowerColor(paletteRng.Range(0, 16)));
+            else
+                BuildingMeshFactory.AddWallAcUnit(b, hallCenter, hallSize, 2, 0.15f, baseY + 0.75f, ApronConcrete);
         }
 
         private const float GasStackHeight = 3.6f;
