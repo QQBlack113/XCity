@@ -104,16 +104,16 @@ namespace XCity
             // Sky gradient, ambient, fog and water palette matched so fog equals horizon in every direction.
             Color daySky = new Color(0.65f, 0.73f, 0.81f);
             Color sunsetSky = new Color(0.76f, 0.50f, 0.46f);
-            Color nightSky = new Color(0.11f, 0.16f, 0.28f);
+            Color nightSky = new Color(0.20f, 0.27f, 0.44f); // Moonlit: readable city, still clearly night.
             RenderSettings.ambientSkyColor = Color.Lerp(nightSky, Color.Lerp(daySky, sunsetSky, sunsetBand * 0.7f), dayFrac);
 
             Color dayEq = new Color(0.48f, 0.55f, 0.50f);
             Color sunsetEq = new Color(0.56f, 0.39f, 0.36f);
-            Color nightEq = new Color(0.08f, 0.12f, 0.21f);
+            Color nightEq = new Color(0.15f, 0.21f, 0.34f);
             RenderSettings.ambientEquatorColor = Color.Lerp(nightEq, Color.Lerp(dayEq, sunsetEq, sunsetBand * 0.65f), dayFrac);
 
             Color dayGr = new Color(0.31f, 0.34f, 0.32f);
-            Color nightGr = new Color(0.05f, 0.07f, 0.12f);
+            Color nightGr = new Color(0.09f, 0.12f, 0.19f);
             RenderSettings.ambientGroundColor = Color.Lerp(nightGr, dayGr, dayFrac);
 
             Color dayFog = new Color(0.71f, 0.84f, 0.90f);

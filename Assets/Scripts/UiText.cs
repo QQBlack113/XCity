@@ -61,6 +61,10 @@ namespace XCity
         public static string QuestStep(int step, int total) => $"NHIỆM VỤ {step}/{total}";
         public static string QuestDone(string title) => $"Hoàn thành: {title}";
         public const string TutorialDone = "Xong hướng dẫn cơ bản! Chúc bạn xây thành phố vui vẻ.";
+        public const string FirstRoadHint = "Có 4 loại đường. Chọn Thẳng/Cong, vẽ cong bằng ba chạm.";
+        public const string FirstTerrainHint = "Nâng, hạ, san: $50/ô/tầng.\nKhông sửa ô có nhà hoặc sát nước.";
+        public const string FirstTrafficHint = "Kẹt xe? Mở lớp phủ Giao thông.\nNâng cấp lên Đại lộ hoặc làm đường song song.";
+        public const string FirstDirtyPumpHint = "Nước bẩn. Hãy đặt trạm bơm ở thượng nguồn.";
         public static readonly string[] QuestTitles =
         {
             "Vẽ con đường đầu tiên",
@@ -92,7 +96,7 @@ namespace XCity
         public const string CurveTapStart = "Đường cong: chạm điểm đầu";
         public const string CurveTapBend = "Chạm điểm uốn · Chạm lại điểm đầu để dừng";
         public const string CurveTapEnd = "Chạm điểm cuối để xây đường cong";
-        public const string CurveFailed = "Không xây được: đường cong qua nước, quá dài hoặc thiếu tiền";
+        public const string CurveFailed = "Không xây được đường cong: vướng ô cấm, quá dài hoặc thiếu tiền";
         public const string CurveModeOn = "Cong";
         public const string CurveModeOff = "Thẳng";
 
@@ -239,7 +243,7 @@ namespace XCity
         public const string Power = "Điện";
         public const string Environment = "Môi trường";
         public const string WaterSupply = "Nước";
-        public const string Happiness = "Hạnh phúc";
+        public const string Happiness = "Hài lòng";
         public const string Traffic = "Giao thông";
         public const string BusStop = "Trạm xe buýt";
         public const string BusTransit = "Xe buýt";
@@ -274,7 +278,7 @@ namespace XCity
         public const string FocusInspectedCell = "Xem gần";
         public static string ConfirmInspectedDemolition(int cost) => $"Chạm lần nữa để phá · ${cost:N0}";
         public const string OverlayLegend =
-            "Hạnh phúc\nĐỏ (10) · Vàng (55) · Xanh (100)\n\nPhủ dịch vụ\nLam: Giáo dục\nNgọc: Y tế\nChàm: Công an\nCam: Cứu hỏa\nXám: Khác";
+            Happiness + "\nĐỏ (10) · Vàng (55) · Xanh (100)\n\nPhủ dịch vụ\nLam: Giáo dục\nNgọc: Y tế\nChàm: Công an\nCam: Cứu hỏa\nXám: Khác";
 
         public static string WorldMapTitle(int size) => $"Thế giới {size} × {size} ô · Chạm để đến";
         public static string UnlockAt(int population) => $"Mở ở {population.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} dân";
@@ -282,7 +286,7 @@ namespace XCity
         public static string Price(int amount, bool perCell) => perCell ? $"Chi phí: ${amount:N0}/ô" : $"Chi phí: ${amount:N0}";
         public static string BridgePrice(int water, int bank) => $"Chi phí: ${water:N0}/ô nước\nĐầu cầu mới: ${bank:N0}/ô";
         public static string Upkeep(int amount) => $"Duy trì: ${amount:N0}/lượt";
-        public static string ParkHappiness(int points) => $"Hạnh phúc: +{points}";
+        public static string ParkHappiness(int points) => $"{Happiness}: +{points}";
         public static string Radius(int cells) => $"Bán kính: {cells:N0} ô";
         public static string Seats(int seats) => $"Học sinh: {seats:N0} chỗ";
 

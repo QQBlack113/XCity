@@ -96,7 +96,7 @@ namespace XCity
             CityOverlayMode.Services => "Dịch vụ",
             CityOverlayMode.Education => "Giáo dục",
             CityOverlayMode.Environment => "Môi trường",
-            CityOverlayMode.Happiness => "Hạnh phúc",
+            CityOverlayMode.Happiness => UiText.Happiness,
             CityOverlayMode.LandValue => UiText.LandValue,
             CityOverlayMode.Garbage => UiText.Garbage,
             CityOverlayMode.Water => UiText.WaterSupply,

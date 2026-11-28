@@ -506,7 +506,8 @@ namespace XCity
             _gestureStart = position;
             _panMoved = false;
             _lastPointerPos = position;
-            if (_activeTool == BuildTool.Bridge && TryGetCell(position, out var bank))
+            if (UsingCurveRoadTool) UpdateCurvePreview(position);
+            else if (_activeTool == BuildTool.Bridge && TryGetCell(position, out var bank))
             {
                 if (CitySimulation.IsBuildable(bank.x, bank.y))
                 {
@@ -520,9 +521,15 @@ namespace XCity
 
         private void ContinueGesture(Vector2 position)
         {
-            if (!_isDragging || IsPointerOverUI(position)) return;
+            if (!_isDragging) return;
+            if (IsPointerOverUI(position))
+            {
+                HideCurvePreview();
+                return;
+            }
 
-            if (_activeTool == BuildTool.Pan || _activeTool == BuildTool.BusRoute)
+            if (UsingCurveRoadTool) UpdateCurvePreview(position);
+            else if (_activeTool == BuildTool.Pan || _activeTool == BuildTool.BusRoute)
             {
                 if (!_panMoved && !IsPanMovement(position)) return;
                 _panMoved = true;
@@ -610,7 +617,7 @@ namespace XCity
                     }
                     RefreshHUD();
                 }
-                else if (_activeTool == BuildTool.Road && !IsPanMovement(position))
+                else if (_activeTool == BuildTool.Road && (_curveRoads || !IsPanMovement(position)))
                 {
                     HandleRoadTap(cell);
                 }
@@ -629,6 +636,8 @@ namespace XCity
             _isDragging = false;
             _activeFingerId = -1;
             _bridgeStart = null;
+            _curvePreviewEnd = null;
+            _curvePreviewPath = null;
             if (_stroke.Count == 0) return;
             HideStreetPreview();
             _stroke.Clear();
@@ -1055,7 +1064,7 @@ namespace XCity
             CellType type = StrokeType;
             bool applied = IsTerraformAction(_activeTool)
                 ? _city.TryTerraform(GetStrokeCells(), SelectedTerrainTool)
-                : type == CellType.Road ? _city.TryBuildRoad(GetStrokeCells(), _activeRoadType)
+                : type == CellType.Road ? BuildRoadWithSlopeHint(() => _city.TryBuildRoad(GetStrokeCells(), _activeRoadType))
                 : _city.TryApplyBuild(GetStrokeCells(), type, _activeBuildingModel);
             if (!applied) return false;
             _cityDirty = true;
@@ -1271,7 +1280,7 @@ namespace XCity
                 _ => "Ô trống"
             };
             if (type == CellType.Residential && cell.Level > 0)
-                label += $" · Cấp {cell.Level} · {BuildingCatalog.Residents(cell)} dân · Hạnh phúc {_city.GetHappiness(point.x, point.y)}%" +
+                label += $" · Cấp {cell.Level} · {BuildingCatalog.Residents(cell)} dân · {UiText.Happiness} {_city.GetHappiness(point.x, point.y)}%" +
                     $" · Dịch vụ: {DescribeCoverage(_city.GetCoverage(point.x, point.y))}" +
                     (!_city.HasWater(point.x, point.y) ? " · Thiếu nước" : _city.HasDirtyWater(point.x, point.y) ? " · Thiếu nước sạch" : "") +
                     (_city.HasSewage(point.x, point.y) ? "" : " · Thiếu thoát nước") +
@@ -1511,10 +1520,13 @@ namespace XCity
                         : $"{hint} · {item.Name} · ${item.Cost:N0}";
                 }
                 bool isBridge = _activeTool == BuildTool.Bridge;
-                bool showStrokeCost = isBridge ? HasBridgePrice : _stroke.Count > 0;
+                bool hasCurvePreview = _curvePreviewEnd.HasValue;
+                if (hasCurvePreview) RefreshCurvePreview();
+                bool showStrokeCost = hasCurvePreview ? _curvePreviewPath?.Count > 0
+                    : isBridge ? HasBridgePrice : _stroke.Count > 0;
                 if (showStrokeCost)
                 {
-                    if (!isBridge) RefreshStrokePreview();
+                    if (!isBridge && !hasCurvePreview) RefreshStrokePreview();
                     UpdateStrokeCost();
                 }
                 else if (_strokeCostLabel.gameObject.activeSelf)
