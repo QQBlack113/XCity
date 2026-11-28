@@ -7,7 +7,7 @@ Shader "XCity/Glow"
         ZWrite Off
         Blend One One
         Cull Off
-        Offset -1, -1
+        Offset -2, -2
         Pass
         {
             CGPROGRAM
@@ -20,7 +20,7 @@ Shader "XCity/Glow"
             v2f vert(appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.color = v.color; return o; }
             fixed4 frag(v2f i) : SV_Target
             {
-                float k = i.color.a * i.color.a * saturate(_XCityNight) * 0.55;
+                float k = i.color.a * i.color.a * saturate(_XCityNight) * 0.85;
                 return fixed4(i.color.rgb * k, 1);
             }
             ENDCG
