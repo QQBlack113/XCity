@@ -58,6 +58,11 @@ namespace XCity
         private readonly MeshBuilder _surface = new MeshBuilder();
         private readonly MeshBuilder _props = new MeshBuilder();
         private readonly MeshBuilder _farSurface = new MeshBuilder();
+        // Night-only light pools under street lamps: additive, no real lights (cheap on iPhone).
+        private readonly MeshBuilder _glow = new MeshBuilder();
+        private readonly Mesh[,] _glowMeshes = new Mesh[ChunkCount, ChunkCount];
+        private readonly GameObject[,] _glowLayers = new GameObject[ChunkCount, ChunkCount];
+        private readonly Material _glowMaterial;
         private readonly CitySimulation _city;
         private readonly Material _material;
         private readonly Transform _root;
@@ -75,6 +80,8 @@ namespace XCity
             _city = city;
             _cellSize = cellSize;
             _material = material;
+            Shader glow = Resources.Load<Shader>("XCityGlow");
+            if (glow != null) _glowMaterial = new Material(glow);
             _root = new GameObject("Streets and Landscape").transform;
             _root.SetParent(parent, false);
             _shoreTexture = CreateShoreTexture();
@@ -113,7 +120,10 @@ namespace XCity
             _dirtyScenery.Remove(chunk);
 
             if (detail != ChunkDetail.Full)
+            {
                 ReleaseLayer(ref _scenery[x, z], ref _sceneryLayers[x, z]);
+                ReleaseLayer(ref _glowMeshes[x, z], ref _glowLayers[x, z]);
+            }
 
             if (detail != ChunkDetail.Full && detail != ChunkDetail.Overview)
                 ReleaseLayer(ref _surfaces[x, z], ref _groundLayers[x, z]);
@@ -263,7 +273,11 @@ namespace XCity
         private void RebuildChunk(Vector2Int chunk, bool rebuildScenery)
         {
             _surface.Clear();
-            if (rebuildScenery) _props.Clear();
+            if (rebuildScenery)
+            {
+                _props.Clear();
+                _glow.Clear();
+            }
             bool full = _details[chunk.x, chunk.y] == ChunkDetail.Full;
             bool emitScenery = full && rebuildScenery;
             int startX = chunk.x * ChunkSize;
@@ -314,6 +328,8 @@ namespace XCity
             var origin = new Vector3(startX * _cellSize, 0, startZ * _cellSize);
             ApplyLayer(_surface, ref _surfaces[chunk.x, chunk.y], ref _groundLayers[chunk.x, chunk.y], $"Ground_{chunk.x}_{chunk.y}", origin, ShadowCastingMode.Off);
             if (emitScenery) ApplyLayer(_props, ref _scenery[chunk.x, chunk.y], ref _sceneryLayers[chunk.x, chunk.y], $"Scenery_{chunk.x}_{chunk.y}", origin, ShadowCastingMode.On);
+            if (emitScenery && _glowMaterial != null)
+                ApplyLayer(_glow, ref _glowMeshes[chunk.x, chunk.y], ref _glowLayers[chunk.x, chunk.y], $"Glow_{chunk.x}_{chunk.y}", origin, ShadowCastingMode.Off, _glowMaterial);
         }
 
         private void RebuildFarBlock(Vector2Int block)
@@ -478,7 +494,8 @@ namespace XCity
             ApplyLayer(_farSurface, ref _farMeshes[block.x, block.y], ref _farLayers[block.x, block.y], $"GroundFar_{block.x}_{block.y}", origin, ShadowCastingMode.Off);
         }
 
-        private void ApplyLayer(MeshBuilder builder, ref Mesh mesh, ref GameObject layer, string name, Vector3 origin, ShadowCastingMode shadows)
+        private void ApplyLayer(MeshBuilder builder, ref Mesh mesh, ref GameObject layer, string name, Vector3 origin, ShadowCastingMode shadows,
+            Material material = null)
         {
             if (mesh == null)
             {
@@ -490,8 +507,9 @@ namespace XCity
                 layer.transform.localPosition = origin;
                 layer.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = layer.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = _material;
+                renderer.sharedMaterial = material ?? _material;
                 renderer.shadowCastingMode = shadows;
+                renderer.receiveShadows = material == null;
             }
             builder.ApplyTo(mesh);
         }
@@ -998,6 +1016,7 @@ namespace XCity
             if (degree > 1 && seed % 5u == 0)
             {
                 _props.SetFrame(center, (int)((seed >> 8) & 3u));
+                _glow.SetFrame(center, (int)((seed >> 8) & 3u));
                 AddStreetlight(shoulder);
             }
             else if (degree >= 2 && seed % 7u == 3u)
@@ -1034,6 +1053,22 @@ namespace XCity
             _props.AddBox(new Vector3(offset, 1.10f, offset), new Vector3(0.08f, 1.84f, 0.08f), metal, metal);
             _props.AddBox(new Vector3(offset - 0.18f, 2.04f, offset), new Vector3(0.43f, 0.09f, 0.08f), metal, metal);
             _props.AddBox(new Vector3(offset - 0.39f, 2.02f, offset), new Vector3(0.24f, 0.10f, 0.16f), lampWarm, metal);
+            AddLightPool(new Vector3(offset - 0.39f, 0.09f, offset), _cellSize * 0.75f);
+        }
+
+        // A soft disc on the ground: bright warm centre (alpha 255) fading to the rim (alpha 0).
+        private void AddLightPool(Vector3 center, float radius)
+        {
+            const int Segments = 10;
+            var core = new Color32(255, 196, 120, 255);
+            var rim = new Color32(255, 196, 120, 0);
+            for (int i = 0; i < Segments; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / Segments, a1 = (i + 1) * Mathf.PI * 2f / Segments;
+                var p0 = center + new Vector3(Mathf.Cos(a0) * radius, 0f, Mathf.Sin(a0) * radius);
+                var p1 = center + new Vector3(Mathf.Cos(a1) * radius, 0f, Mathf.Sin(a1) * radius);
+                _glow.AddQuadColors(center, p1, p0, center, core, rim, rim, core, Vector3.up);
+            }
         }
 
         private void AddLot(CityCell cell, int x, int z, bool full, bool emitScenery, TerrainPatch surface)
@@ -1368,6 +1403,9 @@ namespace XCity
                 if (mesh != null) UnityEngine.Object.Destroy(mesh);
             foreach (Mesh mesh in _scenery)
                 if (mesh != null) UnityEngine.Object.Destroy(mesh);
+            foreach (Mesh mesh in _glowMeshes)
+                if (mesh != null) UnityEngine.Object.Destroy(mesh);
+            if (_glowMaterial != null) UnityEngine.Object.Destroy(_glowMaterial);
             foreach (Mesh mesh in _farMeshes)
                 if (mesh != null) UnityEngine.Object.Destroy(mesh);
             if (_shoreTexture != null) UnityEngine.Object.Destroy(_shoreTexture);
