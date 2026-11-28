@@ -45,7 +45,7 @@ namespace XCity
                 Vector2Int bend = _roadBend.Value;
                 var segment = new RoadSegment(start.x + 0.5f, start.y + 0.5f, bend.x + 0.5f, bend.y + 0.5f,
                     cell.x + 0.5f, cell.y + 0.5f, _activeRoadType);
-                if (_city.TryBuildSegment(segment, out _))
+                if (BuildRoadWithSlopeHint(() => _city.TryBuildSegment(segment, out _)))
                 {
                     _audio?.PlayBuild();
                     _cityDirty = true;

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,6 +10,12 @@ namespace XCity
     {
         private const string TutorialDoneKey = "xcity.tutorial";
         private const int TutorialSteps = 5;
+
+        private enum FirstHint { Roads, Slope, Terrain, Traffic, DirtyPump }
+        private int _seenFirstHints;
+        private const string FirstHintsKey = "xcity.tutorial.firstHints";
+        private bool _checkDirtyPump;
+        private int _checkedTrafficVersion = -1;
 
         private bool _tutorialActive;
         private int _tutorialStep;
@@ -28,7 +35,12 @@ namespace XCity
 
         private void SetupTutorial()
         {
-            if (_previewOutput != null || PlayerPrefs.GetInt(TutorialDoneKey, 0) != 0 ||
+            if (_previewOutput != null) return;
+            _seenFirstHints = PlayerPrefs.GetInt(FirstHintsKey, 0);
+            _checkDirtyPump = !HasSeenFirstHint(FirstHint.DirtyPump);
+            if (_checkDirtyPump) _city.CellChanged += CheckDirtyPumpAfterChange;
+
+            if (PlayerPrefs.GetInt(TutorialDoneKey, 0) != 0 ||
                 _city.TickCount >= 5 || HasAnyOccupiedCell())
                 return;
 
@@ -67,6 +79,76 @@ namespace XCity
             ShowQuestStep();
         }
 
+        private bool HasSeenFirstHint(FirstHint hint) => (_seenFirstHints & (1 << (int)hint)) != 0;
+
+        private void ShowFirstHint(FirstHint hint, string message)
+        {
+            if (_previewOutput != null || _toastRoot == null || HasSeenFirstHint(hint)) return;
+            ShowToast(message, UiTheme.Active, UiIcon.Info);
+            _seenFirstHints |= 1 << (int)hint;
+            PlayerPrefs.SetInt(FirstHintsKey, _seenFirstHints);
+            PlayerPrefs.Save();
+        }
+
+        private void HintOnBuildCategory(BuildCategory category)
+        {
+            if (category.Name == UiText.Road) ShowFirstHint(FirstHint.Roads, UiText.FirstRoadHint);
+            else if (category.Name == UiText.Terraform) ShowFirstHint(FirstHint.Terrain, UiText.FirstTerrainHint);
+        }
+
+        private bool BuildRoadWithSlopeHint(Func<bool> build)
+        {
+            if (_previewOutput != null || HasSeenFirstHint(FirstHint.Slope)) return build();
+            bool touchedSlope = false;
+            _city.CellChanged += TrackSlope;
+            bool built;
+            try { built = build(); }
+            finally { _city.CellChanged -= TrackSlope; }
+            if (built && touchedSlope) ShowFirstHint(FirstHint.Slope, UiText.SlopeRoadOnly);
+            return built;
+
+            void TrackSlope(int x, int z)
+            {
+                if (touchedSlope) return;
+                CityCell cell = _city.GetCell(x, z);
+                touchedSlope = cell.Type == CellType.Road && !cell.IsBridge && WorldTerrain.IsSlope(x, z);
+            }
+        }
+
+        private void CheckDirtyPumpAfterChange(int x, int z) => _checkDirtyPump = true;
+
+        private void UpdateFirstHints()
+        {
+            if (_previewOutput != null || SettingsOpen) return;
+            int trafficVersion = _city.TrafficVersion;
+            bool checkTraffic = !HasSeenFirstHint(FirstHint.Traffic) && _checkedTrafficVersion != trafficVersion;
+            bool checkPump = _checkDirtyPump;
+            if (!checkTraffic && !checkPump) return;
+            _checkedTrafficVersion = trafficVersion;
+            _checkDirtyPump = false;
+
+            foreach (int index in _city.OccupiedIndices)
+            {
+                int x = index / GridSize, z = index % GridSize;
+                CityCell cell = _city.GetCell(x, z);
+                if (checkTraffic && cell.Type == CellType.Road &&
+                    _city.GetTrafficLoad(x, z) >= CitySimulation.JammedRoadLoad)
+                {
+                    ShowFirstHint(FirstHint.Traffic, UiText.FirstTrafficHint);
+                    checkTraffic = false;
+                }
+                if (checkPump && cell.Model == BuildingModel.WaterPump &&
+                    (_city.GetZoneStatus(x, z) is ZoneStatus.WaitingForDevelopment or ZoneStatus.Developed) &&
+                    _city.PumpOnPollutedWater(x, z))
+                {
+                    ShowFirstHint(FirstHint.DirtyPump, UiText.FirstDirtyPumpHint);
+                    _city.CellChanged -= CheckDirtyPumpAfterChange;
+                    checkPump = false;
+                }
+                if (!checkTraffic && !checkPump) break;
+            }
+        }
+
         private void SkipTutorial()
         {
             CancelGesture();
@@ -86,6 +168,7 @@ namespace XCity
         // Pulses the spotlight on the category the current step needs.
         private void UpdateTutorial()
         {
+            UpdateFirstHints();
             if (!_tutorialActive) return;
             if (_spotlightCategory == null) ShowQuestStep(); // the build bar may not have existed yet
             if (_spotlight != null)
