@@ -87,7 +87,8 @@ namespace XCity
             // Curves stay on land for now (bridges remain straight spans), so nothing is half-built.
             foreach (var (x, z) in cells)
                 if (!IsBuildable(x, z) && _cells[x, z].Type != CellType.Road) return false;
-            if (!TryBuildRoad(cells, segment.type)) return false;
+            // shortcut: curved avenues keep a single footprint until the curve tool can quote both lanes.
+            if (!TryBuildSingleWidthRoad(cells, segment.type)) return false;
             id = AttachSegment(segment, cells);
             return id != 0;
         }

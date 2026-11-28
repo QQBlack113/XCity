@@ -575,6 +575,19 @@ namespace XCity
         private float LaneOffset(Vehicle vehicle, Vector2Int neighbor) =>
             IsAvenue(vehicle.Cell) && IsAvenue(neighbor) ? AvenueLane(vehicle) : 0.17f;
 
+        private float GridLaneOffset(Vehicle vehicle, Vector2Int neighbor, int direction)
+        {
+            if (!IsAvenue(vehicle.Cell) || !IsAvenue(neighbor)) return 0.17f;
+            RoadConnections seam = _city.AvenueSeam(vehicle.Cell.x, vehicle.Cell.y);
+            if (seam == RoadConnections.None || seam != _city.AvenueSeam(neighbor.x, neighbor.y))
+                return AvenueLane(vehicle);
+            // Shift visible lanes away from the median without changing the route or graph exits.
+            Vector3 right = Right3D[direction];
+            RoadConnections rightSide = RoadCatalog.Direction((int)right.x, (int)right.z);
+            if (seam == rightSide) return -0.12f;
+            return seam == RoadCatalog.Direction(-(int)right.x, -(int)right.z) ? 0.30f : AvenueLane(vehicle);
+        }
+
         private static float AvenueLane(Vehicle vehicle) => vehicle.Phase < Mathf.PI ? 0.10f : 0.29f;
 
         private bool IsAvenue(Vector2Int cell) => (uint)cell.x < CitySimulation.GridSize &&
@@ -621,8 +634,8 @@ namespace XCity
             Vector2Int cell = vehicle.Cell;
             int inDir = vehicle.InDir, outDir = vehicle.OutDir;
             float half = _cellSize * 0.5f;
-            float enterOffset = LaneOffset(vehicle, cell - Dir2D[inDir]) * _cellSize;
-            float exitOffset = LaneOffset(vehicle, cell + Dir2D[outDir]) * _cellSize;
+            float enterOffset = GridLaneOffset(vehicle, cell - Dir2D[inDir], inDir) * _cellSize;
+            float exitOffset = GridLaneOffset(vehicle, cell + Dir2D[outDir], outDir) * _cellSize;
             Vector3 center = new Vector3((cell.x + 0.5f) * _cellSize, 0.05f, (cell.y + 0.5f) * _cellSize);
 
             p0 = center - Dir3D[inDir] * half + Right3D[inDir] * enterOffset;

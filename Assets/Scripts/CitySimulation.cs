@@ -379,7 +379,10 @@ namespace XCity
             return true;
         }
 
-        public bool TryBuildRoad(IEnumerable<(int X, int Z)> points, RoadType roadType)
+        public bool TryBuildRoad(IEnumerable<(int X, int Z)> points, RoadType roadType) =>
+            roadType == RoadType.Avenue ? TryBuildWideAvenue(points) : TryBuildSingleWidthRoad(points, roadType);
+
+        private bool TryBuildSingleWidthRoad(IEnumerable<(int X, int Z)> points, RoadType roadType)
         {
             if (IsBankrupt || roadType > RoadType.Boulevard) return false;
             using var path = points.GetEnumerator();

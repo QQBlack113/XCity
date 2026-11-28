@@ -155,18 +155,8 @@ namespace XCity
             CellType after = _city.GetCell(x, z).Type;
             bool roadTouch = before == CellType.Road || after == CellType.Road;
 
-            if (before != after || roadTouch)
-            {
-                MarkChunk(x, z, includeScenery: true);
-                if (roadTouch)
-                {
-                    // A connection changes the facing arm of the road across the chunk boundary too.
-                    MarkChunk(x - 1, z, includeScenery: true);
-                    MarkChunk(x + 1, z, includeScenery: true);
-                    MarkChunk(x, z - 1, includeScenery: true);
-                    MarkChunk(x, z + 1, includeScenery: true);
-                }
-            }
+            if (roadTouch) MarkRoadNeighborhood(x, z);
+            else if (before != after) MarkChunk(x, z, includeScenery: true);
             else if (_infoView)
             {
                 MarkChunk(x, z, includeScenery: false);
@@ -187,6 +177,17 @@ namespace XCity
         }
 
         private void MarkTerrainDirty(int x, int z) => MarkChunk(x, z, includeScenery: true);
+
+        private void MarkRoadNeighborhood(int x, int z)
+        {
+            // A seam depends on both candidate partners and their adjacent avenue rows.
+            const int radius = 4;
+            int maxX = Mathf.Min(CitySimulation.GridSize - 1, x + radius) / ChunkSize;
+            int maxZ = Mathf.Min(CitySimulation.GridSize - 1, z + radius) / ChunkSize;
+            for (int cx = Mathf.Max(0, x - radius) / ChunkSize; cx <= maxX; cx++)
+            for (int cz = Mathf.Max(0, z - radius) / ChunkSize; cz <= maxZ; cz++)
+                MarkChunk(cx * ChunkSize, cz * ChunkSize, includeScenery: true);
+        }
 
         private void MarkChunk(int x, int z, bool includeScenery)
         {
@@ -308,6 +309,8 @@ namespace XCity
                     if (cell.Type == CellType.Road)
                     {
                         if (AddCurvedRoadTile(_surface, x, z, surface, center, cell, emitScenery)) continue;
+                        if (cell.RoadType == RoadType.Avenue && AddWideAvenueTile(_surface, center, x, z, emitScenery))
+                            continue;
                         if (surface.IsSlope)
                         {
                             AddSlopedRoad(_surface, surface, x, z);
@@ -435,6 +438,12 @@ namespace XCity
                     if (cell.Type == CellType.Road)
                     {
                         FlushSpan();
+                        var tileCenter = new Vector3(x0 + half, elevation, z0 + half);
+                        if (cell.RoadType == RoadType.Avenue && AddWideAvenueTile(_farSurface, tileCenter, x, z, false))
+                        {
+                            _farSurface.SetFrame(Vector3.zero, 0);
+                            continue;
+                        }
                         float roadHalfWidth = RoadHalfWidth(cell.RoadType);
                         Color32 groundUnderRoad = _infoView ? GetInfoGroundColor(cell, x, z) : Paving;
                         _farSurface.AddFlatQuad(x0, z0, x1, z1, elevation + 0.007f, groundUnderRoad);
@@ -858,6 +867,50 @@ namespace XCity
         private float RoadHalfWidth(RoadType type) => _cellSize * RoadHalfWidthRatio(type);
         private static float RoadHalfWidthRatio(RoadType type) => type == RoadType.Avenue ? 0.455f : 0.335f;
 
+        private bool AddWideAvenueTile(MeshBuilder mesh, Vector3 center, int x, int z, bool emitScenery)
+        {
+            RoadConnections seam = _city.AvenueSeam(x, z);
+            if (seam == RoadConnections.None) return false;
+            int turn = seam == RoadConnections.East ? 0 : seam == RoadConnections.South ? 1 :
+                seam == RoadConnections.West ? 2 : 3;
+            mesh.SetFrame(center, turn); // The seam is the tile's local +X edge.
+            RoadConnections links = _city.Roads.GetConnections(x, z);
+            bool forward = (links & Directions[turn]) != 0;
+            bool back = (links & Directions[(turn + 2) % 4]) != 0;
+            bool outerLink = (links & Directions[(turn + 3) % 4]) != 0;
+            float half = _cellSize * 0.5f;
+            float lane = RoadHalfWidth(RoadType.Avenue);
+            float from = back ? -half : -lane, to = forward ? half : lane;
+            Color32 sidewalk = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
+            Color32 road = GetRoadColor(x, z);
+
+            Rect(mesh, -lane, from, half, to, RoadY, road);
+            if (!back) Rect(mesh, -lane, -half, half, from, CurbY, sidewalk);
+            if (!forward) Rect(mesh, -lane, to, half, half, CurbY, sidewalk);
+            if (outerLink)
+            {
+                Rect(mesh, -half, -lane, -lane, lane, RoadY, road);
+                Rect(mesh, -half, -half, -lane, -lane, CurbY, sidewalk);
+                Rect(mesh, -half, lane, -lane, half, CurbY, sidewalk);
+            }
+            else
+            {
+                Rect(mesh, -half, -half, -lane, half, CurbY, sidewalk);
+                mesh.AddQuad(new Vector3(-lane, RoadY, -half), new Vector3(-lane, RoadY, half),
+                    new Vector3(-lane, CurbY, half), new Vector3(-lane, CurbY, -half), Vector3.right, Curb);
+            }
+
+            if (!_infoView && !outerLink)
+            {
+                // One yellow line per half makes the double line straddle the shared edge.
+                Rect(mesh, half - _cellSize * 0.023f, from, half - _cellSize * 0.012f, to, PaintY, LanePaint);
+                if (back) Rect(mesh, -_cellSize * 0.006f, -half * 0.88f, _cellSize * 0.006f, -half * 0.28f, PaintY, Paint);
+                if (forward) Rect(mesh, -_cellSize * 0.006f, half * 0.28f, _cellSize * 0.006f, half * 0.88f, PaintY, Paint);
+            }
+            if (emitScenery) AddStreetScenery(center, x, z, (half + lane) * 0.5f, seam);
+            return true;
+        }
+
         private void AddRoadDetails(MeshBuilder mesh, Vector3 center, int x, int z, CityCell cell, BridgeProfile? bridge = null)
         {
             if (_infoView || (cell.RoadType != RoadType.OneWay && cell.RoadType != RoadType.Avenue)) return;
@@ -1001,7 +1054,7 @@ namespace XCity
             if (emitScenery) AddStreetScenery(center, x, z, shoulder);
         }
 
-        private void AddStreetScenery(Vector3 center, int x, int z, float shoulder)
+        private void AddStreetScenery(Vector3 center, int x, int z, float shoulder, RoadConnections seam = RoadConnections.None)
         {
             RoadConnections links = _city.Roads.GetConnections(x, z);
             int degree = 0;
@@ -1009,19 +1062,23 @@ namespace XCity
                 if ((links & direction) != 0) degree++;
             uint seed = BuildingMeshFactory.Hash(x, z, 412);
             int turn = (int)((seed >> 8) & 3u);
+            bool east = turn == 0 || turn == 1, north = turn == 0 || turn == 3;
+            if (seam == (east ? RoadConnections.East : RoadConnections.West) ||
+                seam == (north ? RoadConnections.North : RoadConnections.South))
+                turn = (turn + 2) % 4;
             float u = shoulder / _cellSize, v = u;
             if (turn == 2 || turn == 3) u = -u;
             if (turn == 1 || turn == 2) v = -v;
             center.y = WorldTerrain.GetSurface(x, z).Sample(u + 0.5f, v + 0.5f);
             if (degree > 1 && seed % 5u == 0)
             {
-                _props.SetFrame(center, (int)((seed >> 8) & 3u));
-                _glow.SetFrame(center, (int)((seed >> 8) & 3u));
+                _props.SetFrame(center, turn);
+                _glow.SetFrame(center, turn);
                 AddStreetlight(shoulder);
             }
             else if (degree >= 2 && seed % 7u == 3u)
             {
-                _props.SetFrame(center, (int)((seed >> 8) & 3u));
+                _props.SetFrame(center, turn);
                 var planterBase = new Vector3(shoulder, CurbY, shoulder);
                 TreeMeshFactory.AddStreetTree(_props, planterBase, 0.50f, seed);
             }
