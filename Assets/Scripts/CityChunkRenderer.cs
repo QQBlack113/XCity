@@ -1013,7 +1013,7 @@ namespace XCity
             if (turn == 2 || turn == 3) u = -u;
             if (turn == 1 || turn == 2) v = -v;
             center.y = WorldTerrain.GetSurface(x, z).Sample(u + 0.5f, v + 0.5f);
-            if (degree > 1 && seed % 5u == 0)
+            if (degree >= 1 && seed % 2u == 0) // About every other road tile gets a lamp.
             {
                 _props.SetFrame(center, (int)((seed >> 8) & 3u));
                 _glow.SetFrame(center, (int)((seed >> 8) & 3u));
@@ -1053,7 +1053,7 @@ namespace XCity
             _props.AddBox(new Vector3(offset, 1.10f, offset), new Vector3(0.08f, 1.84f, 0.08f), metal, metal);
             _props.AddBox(new Vector3(offset - 0.18f, 2.04f, offset), new Vector3(0.43f, 0.09f, 0.08f), metal, metal);
             _props.AddBox(new Vector3(offset - 0.39f, 2.02f, offset), new Vector3(0.24f, 0.10f, 0.16f), lampWarm, metal);
-            AddLightPool(new Vector3(offset - 0.39f, 0.09f, offset), _cellSize * 0.75f);
+            AddLightPool(new Vector3(offset - 0.39f, CurbY + 0.02f, offset), _cellSize * 0.8f); // Above the sidewalk so nothing hides it.
         }
 
         // A soft disc on the ground: bright warm centre (alpha 255) fading to the rim (alpha 0).
